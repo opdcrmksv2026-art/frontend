@@ -2872,6 +2872,25 @@ export default function KiyavaPage() {
                   })()}
                 </div>
 
+                {/* Purpose / Kis Liye Bhej Rahe Hain (directly below Product) */}
+                <div>
+                  <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block">
+                    Kis Liye Bhej Rahe Hain (Purpose / Target Item) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={transferForm.purpose}
+                    onChange={(e) => setTransferForm({ ...transferForm, purpose: e.target.value })}
+                    placeholder={
+                      transferForm.direction === 'STORE_TO_FACTORY'
+                        ? 'e.g. AMALA POWDER / Triphala Churan banane ke liye'
+                        : 'e.g. Sale & Dispatch ke liye Store me'
+                    }
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white rounded-xl text-xs font-bold text-slate-900 outline-none transition-all"
+                  />
+                </div>
+
                 {/* Live Stock Balance Preview */}
                 {selectedStock && (
                   <div className="grid grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-2xl border border-slate-200">
@@ -2929,63 +2948,6 @@ export default function KiyavaPage() {
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-indigo-500"
                     />
                   </div>
-                </div>
-
-                {/* Purpose / Reason (Kis Liye Bhej Rahe Hain) */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                      Transfer Purpose / Kis Liye Bhej Rahe Hain *
-                    </label>
-                    <span className="text-[9.5px] font-bold text-indigo-600">
-                      Quick select or type below
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {(transferForm.direction === 'STORE_TO_FACTORY'
-                      ? [
-                          'Churan / Grinding ke liye',
-                          'Manufacturing / Medicine ke liye',
-                          'Packing ke liye',
-                          'Extraction / Kadha ke liye',
-                          'Testing / Sample'
-                        ]
-                      : [
-                          'Finished Good Sale ke liye',
-                          'Store Stock Refill',
-                          'Customer / OPD Dispatch',
-                          'Excess Material Return'
-                        ]
-                    ).map((preset) => {
-                      const active = transferForm.purpose === preset
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setTransferForm({ ...transferForm, purpose: active ? '' : preset })}
-                          className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
-                              : 'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100'
-                          }`}
-                        >
-                          {preset}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={transferForm.purpose}
-                    onChange={(e) => setTransferForm({ ...transferForm, purpose: e.target.value })}
-                    placeholder={
-                      transferForm.direction === 'STORE_TO_FACTORY'
-                        ? 'e.g. Triphala Churan banane ke liye / Grinding ke liye'
-                        : 'e.g. Sale & Billing ke liye store me bhej rahe hain'
-                    }
-                    className="w-full px-3 py-2 bg-amber-50/40 border border-amber-200 focus:border-amber-500 focus:bg-white rounded-xl text-xs font-bold text-slate-900 outline-none transition-all"
-                  />
                 </div>
 
                 {/* Batch No & Notes */}
