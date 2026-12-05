@@ -10,6 +10,8 @@ import {
   KiyavaInvoice
 } from '@/types/kiyavaBilling'
 import { numberToIndianWords } from '@/lib/tallyNumberToWords'
+import { calculateBardanaBreakdown, getInvoiceBardanaAmount } from '@/lib/kiyavaBardana'
+import { TallyTaxAnalysisTable } from '@/components/kiyava/KiyavaPurchaseTaxAnalysisModal'
 import { API_URL } from '@/lib/apiConfig'
 import {
   Plus,
@@ -25,7 +27,10 @@ import {
   HelpCircle,
   FileSpreadsheet,
   Loader2,
-  Warehouse
+  Warehouse,
+  Scale,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react'
 
 interface KiyavaInvoiceFormProps {
@@ -42,6 +47,7 @@ interface KiyavaInvoiceFormProps {
   onCancel?: () => void
   defaultInvoiceType?: 'SALE' | 'PURCHASE'
   isMaxxi?: boolean
+  isKiyava?: boolean
 }
 
 export default function KiyavaInvoiceForm({
@@ -57,7 +63,8 @@ export default function KiyavaInvoiceForm({
   initialInvoice,
   onCancel,
   defaultInvoiceType,
-  isMaxxi = false
+  isMaxxi = false,
+  isKiyava = false
 }: KiyavaInvoiceFormProps) {
   // 1. Company / Seller
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>(
@@ -228,7 +235,12 @@ export default function KiyavaInvoiceForm({
   )
 
   // 5. Adjustments
+  const isKiyavaPurchase = Boolean(isKiyava && invoiceType === 'PURCHASE')
   const [freightCharges, setFreightCharges] = useState<number>(initialInvoice?.freightCharges || 0)
+  const [bardanaMajdori, setBardanaMajdori] = useState<number>(
+    isKiyavaPurchase ? getInvoiceBardanaAmount(initialInvoice) : 0
+  )
+  const [showTaxAnalysis, setShowTaxAnalysis] = useState<boolean>(true)
   const [extraDiscount, setExtraDiscount] = useState<number>(initialInvoice?.extraDiscount || 0)
   const [notes, setNotes] = useState<string>(initialInvoice?.notes || '')
   const [disease, setDisease] = useState<string>(initialInvoice?.disease || '')
@@ -356,6 +368,7 @@ export default function KiyavaInvoiceForm({
       setInvoiceNo(`${Math.floor(10 + Math.random() * 90)}`)
       setRefNo('')
       setFreightCharges(0)
+      setBardanaMajdori(0)
       setExtraDiscount(0)
       setNotes('')
       setItems([
@@ -378,58 +391,17 @@ export default function KiyavaInvoiceForm({
   // Calculations
   const subtotal = items.reduce((sum, it) => sum + (it.amount || 0), 0)
   const totalQuantity = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0)
+  const activeBardana = isKiyavaPurchase ? Math.max(0, Number(bardanaMajdori) || 0) : 0
 
-  // HSN Tax Breakdown
-  const hsnMap: { [key: string]: { taxable: number; taxRate: number } } = {}
-  items.forEach((it) => {
-    const key = it.hsnSac || '12119011'
-    if (!hsnMap[key]) {
-      hsnMap[key] = { taxable: 0, taxRate: it.taxRate || 5 }
-    }
-    hsnMap[key].taxable += it.amount || 0
-  })
+  // Proportionate Bardana & Majdori + HSN Breakdown (strictly active in Kiyava Purchase)
+  const bardanaCalc = calculateBardanaBreakdown(items, activeBardana, isInterState)
+  const hsnSummary: HsnSummaryRow[] = bardanaCalc.hsnSummary
+  const cgstTotal = bardanaCalc.cgstTotal
+  const sgstTotal = bardanaCalc.sgstTotal
+  const igstTotal = bardanaCalc.igstTotal
+  const totalTaxAmount = bardanaCalc.totalTaxAmount
 
-  const hsnSummary: HsnSummaryRow[] = Object.keys(hsnMap).map((hsn) => {
-    const entry = hsnMap[hsn]
-    const taxableValue = entry.taxable
-    const taxRate = entry.taxRate
-
-    if (isInterState) {
-      const igstAmt = Math.round(((taxableValue * taxRate) / 100) * 100) / 100
-      return {
-        hsnSac: hsn,
-        taxableValue,
-        cgstRate: 0,
-        cgstAmount: 0,
-        sgstRate: 0,
-        sgstAmount: 0,
-        igstRate: taxRate,
-        igstAmount: igstAmt,
-        totalTaxAmount: igstAmt
-      }
-    } else {
-      const halfRate = taxRate / 2
-      const halfAmt = Math.round(((taxableValue * halfRate) / 100) * 100) / 100
-      return {
-        hsnSac: hsn,
-        taxableValue,
-        cgstRate: halfRate,
-        cgstAmount: halfAmt,
-        sgstRate: halfRate,
-        sgstAmount: halfAmt,
-        igstRate: 0,
-        igstAmount: 0,
-        totalTaxAmount: halfAmt * 2
-      }
-    }
-  })
-
-  const cgstTotal = hsnSummary.reduce((sum, r) => sum + r.cgstAmount, 0)
-  const sgstTotal = hsnSummary.reduce((sum, r) => sum + r.sgstAmount, 0)
-  const igstTotal = hsnSummary.reduce((sum, r) => sum + r.igstAmount, 0)
-  const totalTaxAmount = isInterState ? igstTotal : cgstTotal + sgstTotal
-
-  const rawGrandTotal = subtotal + totalTaxAmount + freightCharges - extraDiscount
+  const rawGrandTotal = subtotal + activeBardana + totalTaxAmount + freightCharges - extraDiscount
   const roundedGrandTotal = Math.round(rawGrandTotal)
   const roundOff = Math.round((roundedGrandTotal - rawGrandTotal) * 100) / 100
 
@@ -454,13 +426,22 @@ export default function KiyavaInvoiceForm({
       alert('⚠️ Please add at least one product item to the bill before saving.')
       return
     }
-    const itemsToSave = (validItems.length > 0 ? validItems : items).map((it) => ({
-      ...it,
-      quantity: Number(it.quantity) || 0,
-      rate: Number(it.rate) || 0,
-      discountPercent: Number(it.discountPercent) || 0,
-      godownSection: it.godownSection || targetGodown || 'SOLAN OPD SALE'
-    }))
+    const itemsToSave = (validItems.length > 0 ? validItems : items).map((it) => {
+      const bItem = bardanaCalc.itemBreakdowns.find((b) => b.itemId === it.id)
+      return {
+        ...it,
+        quantity: Number(it.quantity) || 0,
+        rate: Number(it.rate) || 0,
+        discountPercent: Number(it.discountPercent) || 0,
+        godownSection: it.godownSection || targetGodown || 'SOLAN OPD SALE',
+        ...(isKiyavaPurchase
+          ? {
+              bardanaShare: bItem?.bardanaShare || 0,
+              taxableValue: bItem?.taxableValue ?? (Number(it.amount) || 0)
+            }
+          : {})
+      }
+    })
 
     const invoice: KiyavaInvoice = {
       id: initialInvoice?.id || `inv_${Date.now()}`,
@@ -491,7 +472,8 @@ export default function KiyavaInvoiceForm({
       igstAmount: igstTotal,
       totalTaxAmount,
       freightCharges,
-      otherCharges: 0,
+      otherCharges: activeBardana,
+      ...(isKiyavaPurchase ? { bardanaMajdori: activeBardana } : {}),
       extraDiscount,
       roundOff,
       grandTotal: roundedGrandTotal,
@@ -854,6 +836,9 @@ export default function KiyavaInvoiceForm({
                 <th className="p-2.5 text-center w-16">Tax %</th>
                 <th className="p-2.5 text-right w-16">Disc %</th>
                 <th className="p-2.5 text-right w-28">Amount (₹)</th>
+                {isKiyavaPurchase && activeBardana > 0 && (
+                  <th className="p-2.5 text-right w-40 text-amber-800 bg-amber-50/70">Bardana &amp; Taxable (₹)</th>
+                )}
                 <th className="p-2.5 text-center w-10 rounded-tr-xl"></th>
               </tr>
             </thead>
@@ -1058,6 +1043,23 @@ export default function KiyavaInvoiceForm({
                     ₹{item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
 
+                  {/* Bardana & Taxable (Kiyava Purchase only when Bardana > 0) */}
+                  {isKiyavaPurchase && activeBardana > 0 && (() => {
+                    const bItem = bardanaCalc.itemBreakdowns.find((b) => b.itemId === item.id)
+                    const share = bItem?.bardanaShare || 0
+                    const taxable = bItem?.taxableValue ?? item.amount
+                    return (
+                      <td className="p-2 text-right font-mono bg-amber-50/40 border-l border-amber-100">
+                        <div className="text-[11px] font-black text-amber-800">
+                          +₹{share.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                        <div className="text-[9px] text-amber-700/80 font-semibold">
+                          Taxable: ₹{taxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                      </td>
+                    )
+                  })()}
+
                   {/* Delete */}
                   <td className="p-2 text-center">
                     <button
@@ -1080,9 +1082,60 @@ export default function KiyavaInvoiceForm({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Left: Extra Charges & Notes */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3 text-xs">
-          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-            Additional Charges &amp; Split
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+              Additional Charges &amp; Split
+            </h3>
+            {isKiyavaPurchase && (
+              <span className="px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded-md text-[10px] font-black uppercase">
+                Kiyava Purchase Mode
+              </span>
+            )}
+          </div>
+
+          {isKiyavaPurchase && (
+            <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-xl space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-black text-amber-900 uppercase flex items-center gap-1.5">
+                  <Scale className="w-3.5 h-3.5 text-amber-600" />
+                  Bardana &amp; Majdori (₹)
+                </label>
+                <span className="text-[10px] font-bold text-amber-700">
+                  Taxable Split by Item Value
+                </span>
+              </div>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={bardanaMajdori || ''}
+                onChange={(e) => setBardanaMajdori(parseFloat(e.target.value) || 0)}
+                placeholder="0.00 (e.g. 350.00)"
+                className="w-full px-3 py-2 bg-white border border-amber-300 focus:border-amber-500 rounded-lg text-sm font-mono font-black text-right text-slate-900 outline-none"
+              />
+              {activeBardana > 0 && subtotal > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-[10.5px] font-semibold text-amber-800">
+                    Formula: (₹{activeBardana.toFixed(2)} / ₹{subtotal.toFixed(2)}) × Item Amount → Total Taxable: <strong className="font-mono">₹{(subtotal + activeBardana).toFixed(2)}</strong>
+                  </p>
+                  <div className="max-h-28 overflow-y-auto custom-scrollbar space-y-1 bg-white/80 rounded-lg p-2 border border-amber-200/70">
+                    {bardanaCalc.itemBreakdowns
+                      .filter((b) => b.itemValue > 0)
+                      .map((b, i) => (
+                        <div key={b.itemId || i} className="flex items-center justify-between text-[10px] font-mono">
+                          <span className="font-sans font-bold text-slate-700 truncate max-w-[140px]">
+                            {b.description || `Item #${i + 1}`}
+                          </span>
+                          <span className="text-amber-800 font-bold">
+                            +₹{b.bardanaShare.toFixed(2)} <span className="text-slate-400 font-normal">→</span> ₹{b.taxableValue.toFixed(2)}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1145,9 +1198,22 @@ export default function KiyavaInvoiceForm({
         <div className="bg-[#0f172a] text-white rounded-2xl p-5 shadow-lg space-y-3 flex flex-col justify-between">
           <div className="space-y-2 text-xs">
             <div className="flex justify-between text-slate-300">
-              <span>Subtotal (Taxable Value):</span>
+              <span>{activeBardana > 0 ? 'Items Purchase Value:' : 'Subtotal (Taxable Value):'}</span>
               <span className="font-mono font-bold text-white">₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
             </div>
+
+            {activeBardana > 0 && (
+              <>
+                <div className="flex justify-between text-amber-300">
+                  <span>Add : Bardana &amp; Majdori:</span>
+                  <span className="font-mono font-bold">+₹{activeBardana.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between text-sky-300 pt-1 border-t border-slate-800">
+                  <span className="font-bold">Total Taxable Value:</span>
+                  <span className="font-mono font-black">₹{(subtotal + activeBardana).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+              </>
+            )}
 
             {isInterState ? (
               <div className="flex justify-between text-blue-300">
@@ -1218,6 +1284,46 @@ export default function KiyavaInvoiceForm({
           </div>
         </div>
       </div>
+
+      {/* 4. Tally GST - Tax Analysis Preview (Only in Kiyava Purchase when Bardana or items present) */}
+      {isKiyavaPurchase && items.some((it) => (Number(it.amount) || 0) > 0) && (
+        <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowTaxAnalysis((v) => !v)}
+            className="w-full px-5 py-3 bg-amber-50/70 hover:bg-amber-50 flex items-center justify-between text-left cursor-pointer transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <Scale className="w-4 h-4 text-amber-600" />
+              <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                GST - Tax Analysis (Bardana &amp; Majdori Proportional Allocation)
+              </span>
+              {activeBardana > 0 && (
+                <span className="px-2 py-0.5 bg-amber-200 text-amber-900 rounded text-[10px] font-black font-mono">
+                  +₹{activeBardana.toFixed(2)} Split
+                </span>
+              )}
+            </div>
+            {showTaxAnalysis ? (
+              <ChevronUp className="w-4 h-4 text-slate-500" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-500" />
+            )}
+          </button>
+
+          {showTaxAnalysis && (
+            <div className="p-4 border-t border-amber-100">
+              <TallyTaxAnalysisTable
+                supplierState={currentBuyer?.state}
+                placeOfSupply={currentCompany?.state}
+                isInterState={isInterState}
+                breakdown={bardanaCalc}
+                compact={false}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </form>
   )
 }

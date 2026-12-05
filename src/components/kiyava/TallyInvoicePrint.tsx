@@ -2,14 +2,16 @@
 
 import React, { useRef, useState } from 'react'
 import { KiyavaInvoice } from '@/types/kiyavaBilling'
+import { getInvoiceBardanaAmount } from '@/lib/kiyavaBardana'
 import { Printer, X, Copy, Check, ZoomIn, ZoomOut } from 'lucide-react'
 
 interface TallyInvoicePrintProps {
   invoice: KiyavaInvoice
   onClose?: () => void
+  isKiyava?: boolean
 }
 
-export default function TallyInvoicePrint({ invoice, onClose }: TallyInvoicePrintProps) {
+export default function TallyInvoicePrint({ invoice, onClose, isKiyava = false }: TallyInvoicePrintProps) {
   const printRef = useRef<HTMLDivElement>(null)
   const [copyType, setCopyType] = useState<'Original Copy' | 'Duplicate for Transporter' | 'Triplicate for Supplier' | 'Extra Copy'>('Original Copy')
   const [zoomLevel, setZoomLevel] = useState<number>(100)
@@ -19,6 +21,11 @@ export default function TallyInvoicePrint({ invoice, onClose }: TallyInvoicePrin
   // For a SALE: invoice.company is the Seller, invoice.buyer is the Buyer.
   // For a PURCHASE: invoice.buyer is the Supplier/Seller who issued this Tax Invoice, and invoice.company is the Purchaser/Buyer.
   const isPurchase = (invoice.type || 'SALE') === 'PURCHASE'
+  const bardanaAmount = isKiyava && isPurchase ? getInvoiceBardanaAmount(invoice) : 0
+  const totalHsnTaxable =
+    invoice.hsnSummary && invoice.hsnSummary.length > 0
+      ? invoice.hsnSummary.reduce((sum, h) => sum + (Number(h.taxableValue) || 0), 0)
+      : invoice.subtotal + bardanaAmount
   const sellerData: any = isPurchase ? invoice.buyer : invoice.company
   const buyerData: any = isPurchase ? invoice.company : invoice.buyer
 
@@ -455,12 +462,33 @@ export default function TallyInvoicePrint({ invoice, onClose }: TallyInvoicePrin
             {/* Subtotal Row */}
             <tr className="border-t border-black font-sans font-bold">
               <td colSpan={8} className="border-r border-black p-1 text-right uppercase tracking-wider text-[9.5px]">
-                Subtotal
+                {bardanaAmount > 0 ? 'Items Subtotal' : 'Subtotal'}
               </td>
               <td className="p-1 text-right font-mono font-bold text-black">
                 {invoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </td>
             </tr>
+
+            {bardanaAmount > 0 && (
+              <>
+                <tr className="font-sans font-semibold text-black">
+                  <td colSpan={8} className="border-r border-black p-1 text-right">
+                    Add : Bardana &amp; Majdori
+                  </td>
+                  <td className="p-1 text-right font-mono font-bold">
+                    {bardanaAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                </tr>
+                <tr className="border-t border-dashed border-neutral-400 font-sans font-bold text-black">
+                  <td colSpan={8} className="border-r border-black p-1 text-right uppercase tracking-wider text-[9.5px]">
+                    Total Taxable Value
+                  </td>
+                  <td className="p-1 text-right font-mono font-bold">
+                    {(invoice.subtotal + bardanaAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                </tr>
+              </>
+            )}
 
             {/* Tax and Adjustment rows */}
             {invoice.isInterState ? (
@@ -633,7 +661,7 @@ export default function TallyInvoicePrint({ invoice, onClose }: TallyInvoicePrin
               <tr className="border-t border-black font-black bg-white">
                 <td className="border-r border-black p-0.5 text-center uppercase font-sans">Total</td>
                 <td className="border-r border-black p-0.5 text-right">
-                  {invoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {totalHsnTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
                 {invoice.isInterState ? (
                   <>

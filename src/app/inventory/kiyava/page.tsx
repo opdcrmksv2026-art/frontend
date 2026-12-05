@@ -20,6 +20,8 @@ import {
 import { DEFAULT_KSV_CATALOG } from '@/lib/ksvDefaults'
 import KiyavaInvoiceForm from '@/components/kiyava/KiyavaInvoiceForm'
 import TallyInvoicePrint from '@/components/kiyava/TallyInvoicePrint'
+import KiyavaPurchaseTaxAnalysisModal from '@/components/kiyava/KiyavaPurchaseTaxAnalysisModal'
+import { getInvoiceBardanaAmount } from '@/lib/kiyavaBardana'
 import CompanyModal from '@/components/kiyava/CompanyModal'
 import PartyModal from '@/components/kiyava/PartyModal'
 import CatalogModal from '@/components/kiyava/CatalogModal'
@@ -48,7 +50,9 @@ import {
   ArrowLeftRight,
   Factory,
   Save,
-  X
+  X,
+  Scale,
+  ChevronDown
 } from 'lucide-react'
 
 import { API_URL } from '@/lib/apiConfig'
@@ -67,6 +71,7 @@ export default function KiyavaPage() {
 
   // Modals & Print Previews
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<KiyavaInvoice | null>(null)
+  const [selectedInvoiceForTaxAnalysis, setSelectedInvoiceForTaxAnalysis] = useState<KiyavaInvoice | null>(null)
   const [editingInvoice, setEditingInvoice] = useState<KiyavaInvoice | null>(null)
 
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false)
@@ -86,6 +91,8 @@ export default function KiyavaPage() {
   // Stock Transfer Modal (Kiyava Store <-> Kiyava Factory)
   const [stockTransfers, setStockTransfers] = useState<StockTransferLog[]>([])
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false)
+  const [transferProductQuery, setTransferProductQuery] = useState('')
+  const [isTransferProductOpen, setIsTransferProductOpen] = useState(false)
   const [editingTransferId, setEditingTransferId] = useState<string | null>(null)
   const [selectedTransfersForPrint, setSelectedTransfersForPrint] = useState<StockTransferLog[] | null>(null)
   const [transferForm, setTransferForm] = useState<{
@@ -97,6 +104,7 @@ export default function KiyavaPage() {
     unit: string
     direction: 'STORE_TO_FACTORY' | 'FACTORY_TO_STORE'
     date: string
+    purpose: string
     notes: string
   }>({
     batchId: '',
@@ -107,6 +115,7 @@ export default function KiyavaPage() {
     unit: 'PCS',
     direction: 'FACTORY_TO_STORE',
     date: new Date().toISOString().split('T')[0],
+    purpose: '',
     notes: ''
   })
 
@@ -559,8 +568,11 @@ export default function KiyavaPage() {
       unit: tr.unit || 'PCS',
       direction: tr.direction,
       date: tr.date || new Date().toISOString().split('T')[0],
+      purpose: tr.purpose || '',
       notes: tr.notes || ''
     })
+    setTransferProductQuery(tr.itemName || '')
+    setIsTransferProductOpen(false)
     setIsTransferModalOpen(true)
   }
 
@@ -579,23 +591,29 @@ export default function KiyavaPage() {
         unit: item.defaultUnit || 'PCS',
         direction: hasFactory ? 'FACTORY_TO_STORE' : (breakdown.storeClosingQty > 0 ? 'STORE_TO_FACTORY' : 'FACTORY_TO_STORE'),
         date: new Date().toISOString().split('T')[0],
+        purpose: '',
         notes: ''
       })
+      setTransferProductQuery(item.name || '')
     } else {
       const firstMfg = manufacturingLogs[0]
       const firstItem = catalog[0]
+      const defaultName = firstMfg?.finishedGoodName || firstItem?.name || ''
       setTransferForm({
         batchId: firstMfg?.id || '',
         batchNo: firstMfg?.batchNo || '',
         itemId: firstMfg?.finishedGoodItemId || firstItem?.id || '',
-        itemName: firstMfg?.finishedGoodName || firstItem?.name || '',
+        itemName: defaultName,
         quantity: 1,
         unit: firstMfg?.unit || firstItem?.defaultUnit || 'PCS',
         direction: 'FACTORY_TO_STORE',
         date: new Date().toISOString().split('T')[0],
+        purpose: '',
         notes: ''
       })
+      setTransferProductQuery(defaultName)
     }
+    setIsTransferProductOpen(false)
     setIsTransferModalOpen(true)
   }
 
@@ -619,6 +637,7 @@ export default function KiyavaPage() {
               quantity: Number(transferForm.quantity) || 0,
               unit: transferForm.unit || 'PCS',
               direction: transferForm.direction,
+              purpose: transferForm.purpose.trim(),
               notes: transferForm.notes
             }
           : tr
@@ -635,6 +654,7 @@ export default function KiyavaPage() {
         quantity: Number(transferForm.quantity) || 0,
         unit: transferForm.unit || 'PCS',
         direction: transferForm.direction,
+        purpose: transferForm.purpose.trim(),
         notes: transferForm.notes,
         createdAt: new Date().toISOString()
       }
@@ -1063,6 +1083,7 @@ export default function KiyavaPage() {
   const purchaseCount = invoices.filter((inv) => inv.type === 'PURCHASE').length
   const saleTotalRevenue = invoices.filter((inv) => (inv.type || 'SALE') === 'SALE').reduce((sum, inv) => sum + (inv.grandTotal || 0), 0)
   const purchaseTotalSpend = invoices.filter((inv) => inv.type === 'PURCHASE').reduce((sum, inv) => sum + (inv.grandTotal || 0), 0)
+  const purchaseTotalBardana = invoices.filter((inv) => inv.type === 'PURCHASE').reduce((sum, inv) => sum + getInvoiceBardanaAmount(inv), 0)
 
   // Download Clean Excel (.csv) for Kiyava Sales or Purchases
   const handleDownloadExcel = (type: 'SALE' | 'PURCHASE' | 'ALL' = invoiceSummaryType) => {
@@ -1082,6 +1103,7 @@ export default function KiyavaPage() {
       return isNaN(num) ? '0.00' : num.toFixed(2)
     }
 
+    const includeBardanaCols = type === 'PURCHASE'
     const headers = [
       'Sr No',
       'Invoice Date',
@@ -1093,7 +1115,8 @@ export default function KiyavaPage() {
       'State',
       'Items & Quantities',
       'Total Units',
-      'Taxable Subtotal (Rs.)',
+      includeBardanaCols ? 'Items Subtotal (Rs.)' : 'Taxable Subtotal (Rs.)',
+      ...(includeBardanaCols ? ['Bardana & Majdori (Rs.)', 'Total Taxable Value (Rs.)'] : []),
       'CGST (Rs.)',
       'SGST (Rs.)',
       'IGST (Rs.)',
@@ -1107,6 +1130,8 @@ export default function KiyavaPage() {
 
     let sumQty = 0
     let sumTaxable = 0
+    let sumBardana = 0
+    let sumTaxableInclBardana = 0
     let sumCgst = 0
     let sumSgst = 0
     let sumIgst = 0
@@ -1123,6 +1148,8 @@ export default function KiyavaPage() {
       const totalUnits = (inv.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0)
 
       const taxable = Number(inv.subtotal || 0)
+      const bardana = getInvoiceBardanaAmount(inv)
+      const totalTaxable = taxable + bardana
       const cgst = Number(inv.cgstAmount || 0)
       const sgst = Number(inv.sgstAmount || 0)
       const igst = Number(inv.igstAmount || 0)
@@ -1132,6 +1159,8 @@ export default function KiyavaPage() {
 
       sumQty += totalUnits
       sumTaxable += taxable
+      sumBardana += bardana
+      sumTaxableInclBardana += totalTaxable
       sumCgst += cgst
       sumSgst += sgst
       sumIgst += igst
@@ -1151,6 +1180,7 @@ export default function KiyavaPage() {
         escStr(itemsStr),
         escNum(totalUnits),
         escNum(taxable),
+        ...(includeBardanaCols ? [escNum(bardana), escNum(totalTaxable)] : []),
         escNum(cgst),
         escNum(sgst),
         escNum(igst),
@@ -1173,6 +1203,7 @@ export default function KiyavaPage() {
       '',
       escNum(sumQty),
       escNum(sumTaxable),
+      ...(includeBardanaCols ? [escNum(sumBardana), escNum(sumTaxableInclBardana)] : []),
       escNum(sumCgst),
       escNum(sumSgst),
       escNum(sumIgst),
@@ -1440,7 +1471,7 @@ export default function KiyavaPage() {
           </div>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-2 ${invoiceSummaryType === 'PURCHASE' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
             <div className={`rounded-2xl p-4 border shadow-sm ${invoiceSummaryType === 'SALE' ? 'bg-blue-50 border-blue-100' : 'bg-orange-50 border-orange-100'}`}>
               <p className={`text-[10px] font-black uppercase tracking-wider mb-1 ${invoiceSummaryType === 'SALE' ? 'text-blue-500' : 'text-orange-500'}`}>
                 {invoiceSummaryType === 'SALE' ? 'Total Sales' : 'Total Purchases'}
@@ -1459,7 +1490,18 @@ export default function KiyavaPage() {
               </h3>
               <p className="text-[10px] text-slate-400 font-medium">Grand Total (incl. GST)</p>
             </div>
-            <div className="rounded-2xl p-4 bg-slate-50 border border-slate-100 shadow-sm col-span-2 sm:col-span-1">
+            {invoiceSummaryType === 'PURCHASE' && (
+              <div className="rounded-2xl p-4 bg-amber-50 border border-amber-200 shadow-sm">
+                <p className="text-[10px] font-black uppercase tracking-wider mb-1 text-amber-600">
+                  Bardana &amp; Majdori
+                </p>
+                <h3 className="text-lg font-black text-amber-800 font-mono">
+                  ₹{purchaseTotalBardana.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </h3>
+                <p className="text-[10px] text-amber-700/70 font-medium">Appropriated in Purchases</p>
+              </div>
+            )}
+            <div className={`rounded-2xl p-4 bg-slate-50 border border-slate-100 shadow-sm ${invoiceSummaryType === 'PURCHASE' ? '' : 'col-span-2 sm:col-span-1'}`}>
               <p className="text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
                 Total GST
               </p>
@@ -1531,16 +1573,22 @@ export default function KiyavaPage() {
                     <tr>
                       <th className="p-3 pl-5">Invoice #</th>
                       <th className="p-3">Date</th>
-                      <th className="p-3">Buyer (Party)</th>
-                      <th className="p-3">Company (Seller)</th>
+                      <th className="p-3">{invoiceSummaryType === 'PURCHASE' ? 'Supplier (Seller)' : 'Buyer (Party)'}</th>
+                      <th className="p-3">{invoiceSummaryType === 'PURCHASE' ? 'Our Firm (Buyer)' : 'Company (Seller)'}</th>
                       <th className="p-3 text-right">Taxable (₹)</th>
+                      {invoiceSummaryType === 'PURCHASE' && (
+                        <th className="p-3 text-right text-amber-700">Bardana &amp; Majdori (₹)</th>
+                      )}
                       <th className="p-3 text-right">GST (₹)</th>
                       <th className="p-3 text-right">Grand Total (₹)</th>
                       <th className="p-3 text-right pr-5">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredInvoices.map((inv) => (
+                    {filteredInvoices.map((inv) => {
+                      const bardanaAmt = getInvoiceBardanaAmount(inv)
+                      const totalTaxableDisplay = Number(inv.subtotal || 0) + bardanaAmt
+                      return (
                       <tr key={inv.id} className="hover:bg-slate-50 transition-colors">
                         <td className="p-3 pl-5 font-mono font-black text-slate-900">
                           #{inv.invoiceNo}
@@ -1549,8 +1597,29 @@ export default function KiyavaPage() {
                         <td className="p-3 font-bold text-slate-800">{inv.buyer.name}</td>
                         <td className="p-3 font-medium text-slate-600">{inv.company.name}</td>
                         <td className="p-3 text-right font-mono font-semibold text-slate-700">
-                          ₹{inv.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          <div>₹{totalTaxableDisplay.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                          {bardanaAmt > 0 && (
+                            <div className="text-[9.5px] font-medium text-slate-400">
+                              Items: ₹{inv.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </div>
+                          )}
                         </td>
+                        {invoiceSummaryType === 'PURCHASE' && (
+                          <td className="p-3 text-right font-mono font-bold">
+                            {bardanaAmt > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedInvoiceForTaxAnalysis(inv)}
+                                className="px-2 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-md cursor-pointer transition-colors"
+                                title="Click to view Bardana & Majdori split"
+                              >
+                                +₹{bardanaAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </button>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </td>
+                        )}
                         <td className="p-3 text-right font-mono font-semibold text-indigo-600">
                           ₹{inv.totalTaxAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
@@ -1559,6 +1628,16 @@ export default function KiyavaPage() {
                         </td>
                         <td className="p-3 text-right pr-5">
                           <div className="flex items-center justify-end gap-1.5">
+                            {(inv.type || 'SALE') === 'PURCHASE' && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedInvoiceForTaxAnalysis(inv)}
+                                className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                                title="View Tally GST - Tax Analysis & Bardana Split"
+                              >
+                                <Scale className="w-3.5 h-3.5" /> Tax Analysis
+                              </button>
+                            )}
                             <button
                               onClick={() => setSelectedInvoiceForPrint(inv)}
                               className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors"
@@ -1593,7 +1672,8 @@ export default function KiyavaPage() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1622,6 +1702,7 @@ export default function KiyavaPage() {
       {(activeTab === 'create-sell' || activeTab === 'create-purchase') && (
         <KiyavaInvoiceForm
           key={activeTab} // Force re-render when switching between sell and purchase
+          isKiyava={true}
           defaultInvoiceType={activeTab === 'create-purchase' ? 'PURCHASE' : 'SALE'}
           companies={companies}
           parties={parties}
@@ -2429,7 +2510,8 @@ export default function KiyavaPage() {
               {stockTransfers.filter((tr) =>
                 !factorySearchQuery.trim() ||
                 tr.itemName.toLowerCase().includes(factorySearchQuery.toLowerCase()) ||
-                (tr.batchNo && tr.batchNo.toLowerCase().includes(factorySearchQuery.toLowerCase()))
+                (tr.batchNo && tr.batchNo.toLowerCase().includes(factorySearchQuery.toLowerCase())) ||
+                (tr.purpose && tr.purpose.toLowerCase().includes(factorySearchQuery.toLowerCase()))
               ).length > 0 ? (
                 <div className="overflow-x-auto custom-scrollbar">
                   <table className="w-full text-left text-xs border-collapse">
@@ -2440,6 +2522,7 @@ export default function KiyavaPage() {
                         <th className="p-3">Product Name</th>
                         <th className="p-3">Transfer Direction</th>
                         <th className="p-3 text-right">Quantity Transferred</th>
+                        <th className="p-3">Purpose / Reason</th>
                         <th className="p-3">Notes</th>
                         <th className="p-3 text-right pr-5">Action</th>
                       </tr>
@@ -2449,7 +2532,8 @@ export default function KiyavaPage() {
                         .filter((tr) =>
                           !factorySearchQuery.trim() ||
                           tr.itemName.toLowerCase().includes(factorySearchQuery.toLowerCase()) ||
-                          (tr.batchNo && tr.batchNo.toLowerCase().includes(factorySearchQuery.toLowerCase()))
+                          (tr.batchNo && tr.batchNo.toLowerCase().includes(factorySearchQuery.toLowerCase())) ||
+                          (tr.purpose && tr.purpose.toLowerCase().includes(factorySearchQuery.toLowerCase()))
                         )
                         .map((tr) => (
                         <tr key={tr.id} className="hover:bg-slate-50">
@@ -2469,6 +2553,15 @@ export default function KiyavaPage() {
                           </td>
                           <td className="p-3 text-right font-mono font-black text-indigo-700">
                             {tr.quantity} <span className="text-[10px] uppercase">{tr.unit}</span>
+                          </td>
+                          <td className="p-3">
+                            {tr.purpose ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10.5px]">
+                                {tr.purpose}
+                              </span>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
                           </td>
                           <td className="p-3 text-slate-500 text-[11px]">{tr.notes || '—'}</td>
                           <td className="p-3 text-right pr-5">
@@ -2516,7 +2609,16 @@ export default function KiyavaPage() {
       {selectedInvoiceForPrint && (
         <TallyInvoicePrint
           invoice={selectedInvoiceForPrint}
+          isKiyava={true}
           onClose={() => setSelectedInvoiceForPrint(null)}
+        />
+      )}
+
+      {/* 5B. TALLY PURCHASE GST - TAX ANALYSIS (BARDANA & MAJDORI SPLIT) MODAL */}
+      {selectedInvoiceForTaxAnalysis && (
+        <KiyavaPurchaseTaxAnalysisModal
+          invoice={selectedInvoiceForTaxAnalysis}
+          onClose={() => setSelectedInvoiceForTaxAnalysis(null)}
         />
       )}
 
@@ -2569,7 +2671,7 @@ export default function KiyavaPage() {
 
         return (
           <div className="fixed inset-0 z-[100] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5">
+            <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto custom-scrollbar p-6 shadow-2xl border border-slate-100 space-y-5">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
@@ -2634,16 +2736,29 @@ export default function KiyavaPage() {
                   </div>
                 </div>
 
-                {/* Product Selection */}
-                <div>
+                {/* Product Selection (Searchable Input + Dropdown) */}
+                <div className="relative">
                   <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block">
                     Finished Good / Product *
                   </label>
-                  <select
-                    required
-                    value={transferForm.itemName}
-                    onChange={(e) => {
-                      const val = e.target.value
+                  {(() => {
+                    const allTransferProducts = Array.from(
+                      new Set([
+                        ...manufacturingLogs.map((m) => m.finishedGoodName),
+                        ...catalog.map((c) => c.name)
+                      ])
+                    ).filter(Boolean) as string[]
+
+                    const queryClean = transferProductQuery.trim().toLowerCase()
+                    const isShowingAll =
+                      !queryClean || transferProductQuery === transferForm.itemName
+                    const filteredProducts = isShowingAll
+                      ? allTransferProducts
+                      : allTransferProducts.filter((name) =>
+                          name.toLowerCase().includes(queryClean)
+                        )
+
+                    const handlePickTransferProduct = (val: string) => {
                       const catMatch = catalog.find((c) => c.name.toLowerCase() === val.toLowerCase())
                       const mfgMatch = manufacturingLogs.find((m) => m.finishedGoodName.toLowerCase() === val.toLowerCase())
                       setTransferForm({
@@ -2654,23 +2769,107 @@ export default function KiyavaPage() {
                         batchId: mfgMatch?.id || '',
                         batchNo: mfgMatch?.batchNo || ''
                       })
-                    }}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
-                  >
-                    <option value="">-- Select Product --</option>
-                    {Array.from(
-                      new Set([
-                        ...manufacturingLogs.map((m) => m.finishedGoodName),
-                        ...catalog.map((c) => c.name)
-                      ])
+                      setTransferProductQuery(val)
+                      setIsTransferProductOpen(false)
+                    }
+
+                    return (
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          required
+                          autoComplete="off"
+                          value={transferProductQuery}
+                          onFocus={() => setIsTransferProductOpen(true)}
+                          onBlur={() => setTimeout(() => setIsTransferProductOpen(false), 150)}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            setTransferProductQuery(val)
+                            setIsTransferProductOpen(true)
+                            const exactMatch = allTransferProducts.find(
+                              (n) => n.toLowerCase() === val.trim().toLowerCase()
+                            )
+                            if (exactMatch) {
+                              handlePickTransferProduct(exactMatch)
+                              setIsTransferProductOpen(true)
+                            } else if (transferForm.itemName) {
+                              setTransferForm({ ...transferForm, itemName: '', itemId: '' })
+                            }
+                          }}
+                          placeholder="Type to search product (e.g. Giloy, Potassium Nitrate)..."
+                          className="w-full pl-9 pr-14 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white rounded-xl text-xs font-bold text-slate-900 outline-none transition-all"
+                        />
+                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                          {transferProductQuery && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                setTransferProductQuery('')
+                                setTransferForm({ ...transferForm, itemName: '', itemId: '' })
+                                setIsTransferProductOpen(true)
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-slate-100 cursor-pointer"
+                              title="Clear search"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              setIsTransferProductOpen((o) => !o)
+                            }}
+                            className="p-1 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100 cursor-pointer"
+                            title="Toggle product list"
+                          >
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isTransferProductOpen ? 'rotate-180' : ''}`} />
+                          </button>
+                        </div>
+
+                        {isTransferProductOpen && (
+                          <div className="absolute z-50 left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-56 overflow-y-auto custom-scrollbar">
+                            <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0">
+                              <span>{isShowingAll ? 'All Products' : 'Search Results'}</span>
+                              <span>{filteredProducts.length} found</span>
+                            </div>
+                            {filteredProducts.length > 0 ? (
+                              filteredProducts.map((name) => {
+                                const isSelected = name.toLowerCase() === (transferForm.itemName || '').toLowerCase()
+                                return (
+                                  <div
+                                    key={name}
+                                    onMouseDown={(e) => {
+                                      e.preventDefault()
+                                      handlePickTransferProduct(name)
+                                    }}
+                                    className={`px-3.5 py-2 text-xs font-bold cursor-pointer border-b border-slate-50 last:border-0 flex items-center justify-between transition-colors ${
+                                      isSelected
+                                        ? 'bg-indigo-600 text-white'
+                                        : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                    }`}
+                                  >
+                                    <span className="truncate">{name}</span>
+                                    {isSelected && (
+                                      <span className="text-[9px] font-black uppercase bg-white/20 px-1.5 py-0.5 rounded">
+                                        Selected
+                                      </span>
+                                    )}
+                                  </div>
+                                )
+                              })
+                            ) : (
+                              <div className="px-4 py-4 text-center text-xs text-slate-400 font-medium">
+                                No matching product found for &quot;{transferProductQuery}&quot;
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )
-                      .filter(Boolean)
-                      .map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                  </select>
+                  })()}
                 </div>
 
                 {/* Live Stock Balance Preview */}
@@ -2730,6 +2929,63 @@ export default function KiyavaPage() {
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-indigo-500"
                     />
                   </div>
+                </div>
+
+                {/* Purpose / Reason (Kis Liye Bhej Rahe Hain) */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                      Transfer Purpose / Kis Liye Bhej Rahe Hain *
+                    </label>
+                    <span className="text-[9.5px] font-bold text-indigo-600">
+                      Quick select or type below
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {(transferForm.direction === 'STORE_TO_FACTORY'
+                      ? [
+                          'Churan / Grinding ke liye',
+                          'Manufacturing / Medicine ke liye',
+                          'Packing ke liye',
+                          'Extraction / Kadha ke liye',
+                          'Testing / Sample'
+                        ]
+                      : [
+                          'Finished Good Sale ke liye',
+                          'Store Stock Refill',
+                          'Customer / OPD Dispatch',
+                          'Excess Material Return'
+                        ]
+                    ).map((preset) => {
+                      const active = transferForm.purpose === preset
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setTransferForm({ ...transferForm, purpose: active ? '' : preset })}
+                          className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                              : 'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={transferForm.purpose}
+                    onChange={(e) => setTransferForm({ ...transferForm, purpose: e.target.value })}
+                    placeholder={
+                      transferForm.direction === 'STORE_TO_FACTORY'
+                        ? 'e.g. Triphala Churan banane ke liye / Grinding ke liye'
+                        : 'e.g. Sale & Billing ke liye store me bhej rahe hain'
+                    }
+                    className="w-full px-3 py-2 bg-amber-50/40 border border-amber-200 focus:border-amber-500 focus:bg-white rounded-xl text-xs font-bold text-slate-900 outline-none transition-all"
+                  />
                 </div>
 
                 {/* Batch No & Notes */}
@@ -2875,6 +3131,7 @@ export default function KiyavaPage() {
                     <th className="border-r border-slate-400 p-2 text-left">Product / Finished Good Name</th>
                     <th className="border-r border-slate-400 p-2 text-left">Transfer Direction</th>
                     <th className="border-r border-slate-400 p-2 text-right">Qty Transferred</th>
+                    <th className="border-r border-slate-400 p-2 text-left">Purpose / Reason</th>
                     <th className="p-2 text-left">Remarks / Notes</th>
                   </tr>
                 </thead>
@@ -2893,6 +3150,7 @@ export default function KiyavaPage() {
                       <td className="p-2 border-r border-slate-300 text-right font-mono font-black text-slate-900">
                         {tr.quantity} <span className="text-[10px] uppercase">{tr.unit}</span>
                       </td>
+                      <td className="p-2 border-r border-slate-300 font-semibold text-slate-800">{tr.purpose || '—'}</td>
                       <td className="p-2 text-slate-700">{tr.notes || '—'}</td>
                     </tr>
                   ))}
@@ -2906,6 +3164,7 @@ export default function KiyavaPage() {
                       {totalTransferredQty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
                       {isSingle ? singleTr.unit : ''}
                     </td>
+                    <td className="p-2 border-r border-slate-400"></td>
                     <td className="p-2"></td>
                   </tr>
                 </tfoot>

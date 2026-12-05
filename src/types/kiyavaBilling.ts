@@ -66,6 +66,8 @@ export interface InvoiceItemRow {
   discountPercent: number
   amount: number // Final line total = Qty * Rate * (1 - Disc/100)
   godownSection?: string // e.g. 'SOLAN OPD SALE', 'SABATHU OPD SALE', 'COD SALE', 'ONLINE SALE', 'CENTRAL GODOWN'
+  bardanaShare?: number // Proportional Bardana & Majdori share allocated by item value (Kiyava Purchase only)
+  taxableValue?: number // item.amount + bardanaShare
 }
 
 export interface HsnSummaryRow {
@@ -128,6 +130,7 @@ export interface KiyavaInvoice {
   // Adjustments
   freightCharges: number
   otherCharges: number
+  bardanaMajdori?: number // Additional Bardana & Majdori appropriated by item value (Kiyava Purchase only)
   extraDiscount: number
   roundOff: number
   grandTotal: number
@@ -194,6 +197,7 @@ export interface StockTransferLog {
   quantity: number
   unit: string
   direction: 'STORE_TO_FACTORY' | 'FACTORY_TO_STORE'
+  purpose?: string // Reason / Purpose for sending stock (e.g. Manufacturing, Packing, Sale Dispatch)
   notes?: string
   createdAt: string
 }
