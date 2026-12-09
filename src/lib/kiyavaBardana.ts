@@ -43,6 +43,21 @@ export function getInvoiceBardanaAmount(invoice?: Partial<KiyavaInvoice> | null)
 }
 
 /**
+ * Resolves the Freight GST rate (0, 5, or 18) for a Kiyava purchase invoice,
+ * falling back to the SAC 9965 row in hsnSummary if persisted via MongoDB.
+ */
+export function getInvoiceFreightTaxRate(invoice?: Partial<KiyavaInvoice> | null): number {
+  if (!invoice || (invoice.type || 'SALE') !== 'PURCHASE') return 0
+  if (invoice.freightTaxRate !== undefined && invoice.freightTaxRate !== null) {
+    return Number(invoice.freightTaxRate) || 0
+  }
+  const freightHsn = (invoice.hsnSummary || []).find((h) => h.hsnSac === '9965')
+  if (!freightHsn) return 0
+  const rate = Number(freightHsn.igstRate || (freightHsn.cgstRate + freightHsn.sgstRate) || 0)
+  return Number.isFinite(rate) ? rate : 0
+}
+
+/**
  * Appropriates Bardana & Majdori proportionately across items by Item Purchase Value,
  * matching TallyPrime GST Tax Analysis: (TotalBardana / ItemsSubtotal) * ItemValue.
  */

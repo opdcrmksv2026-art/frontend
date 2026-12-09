@@ -10,7 +10,7 @@ import {
   KiyavaInvoice
 } from '@/types/kiyavaBilling'
 import { numberToIndianWords } from '@/lib/tallyNumberToWords'
-import { calculateBardanaBreakdown, getInvoiceBardanaAmount } from '@/lib/kiyavaBardana'
+import { calculateBardanaBreakdown, getInvoiceBardanaAmount, getInvoiceFreightTaxRate } from '@/lib/kiyavaBardana'
 import { TallyTaxAnalysisTable } from '@/components/kiyava/KiyavaPurchaseTaxAnalysisModal'
 import { API_URL } from '@/lib/apiConfig'
 import {
@@ -237,6 +237,9 @@ export default function KiyavaInvoiceForm({
   // 5. Adjustments
   const isKiyavaPurchase = Boolean(isKiyava && invoiceType === 'PURCHASE')
   const [freightCharges, setFreightCharges] = useState<number>(initialInvoice?.freightCharges || 0)
+  const [freightTaxRate, setFreightTaxRate] = useState<number>(
+    isKiyavaPurchase ? getInvoiceFreightTaxRate(initialInvoice) : 0
+  )
   const [bardanaMajdori, setBardanaMajdori] = useState<number>(
     isKiyavaPurchase ? getInvoiceBardanaAmount(initialInvoice) : 0
   )
@@ -368,6 +371,7 @@ export default function KiyavaInvoiceForm({
       setInvoiceNo(`${Math.floor(10 + Math.random() * 90)}`)
       setRefNo('')
       setFreightCharges(0)
+      setFreightTaxRate(0)
       setBardanaMajdori(0)
       setExtraDiscount(0)
       setNotes('')
@@ -392,14 +396,45 @@ export default function KiyavaInvoiceForm({
   const subtotal = items.reduce((sum, it) => sum + (it.amount || 0), 0)
   const totalQuantity = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0)
   const activeBardana = isKiyavaPurchase ? Math.max(0, Number(bardanaMajdori) || 0) : 0
+  const activeFreightTaxRate = isKiyavaPurchase ? (Number(freightTaxRate) || 0) : 0
 
   // Proportionate Bardana & Majdori + HSN Breakdown (strictly active in Kiyava Purchase)
   const bardanaCalc = calculateBardanaBreakdown(items, activeBardana, isInterState)
-  const hsnSummary: HsnSummaryRow[] = bardanaCalc.hsnSummary
-  const cgstTotal = bardanaCalc.cgstTotal
-  const sgstTotal = bardanaCalc.sgstTotal
-  const igstTotal = bardanaCalc.igstTotal
-  const totalTaxAmount = bardanaCalc.totalTaxAmount
+
+  // Freight GST (5% or 18%) in Kiyava Purchase
+  const freightTaxable = Math.max(0, Number(freightCharges) || 0)
+  const freightIgstAmt =
+    isInterState && freightTaxable > 0 && activeFreightTaxRate > 0
+      ? Math.round(((freightTaxable * activeFreightTaxRate) / 100) * 100) / 100
+      : 0
+  const freightHalfAmt =
+    !isInterState && freightTaxable > 0 && activeFreightTaxRate > 0
+      ? Math.round(((freightTaxable * (activeFreightTaxRate / 2)) / 100) * 100) / 100
+      : 0
+  const freightTaxTotal = isInterState ? freightIgstAmt : Math.round(freightHalfAmt * 2 * 100) / 100
+
+  const hsnSummary: HsnSummaryRow[] =
+    freightTaxable > 0 && activeFreightTaxRate > 0
+      ? [
+          ...bardanaCalc.hsnSummary,
+          {
+            hsnSac: '9965',
+            taxableValue: freightTaxable,
+            cgstRate: isInterState ? 0 : activeFreightTaxRate / 2,
+            cgstAmount: isInterState ? 0 : freightHalfAmt,
+            sgstRate: isInterState ? 0 : activeFreightTaxRate / 2,
+            sgstAmount: isInterState ? 0 : freightHalfAmt,
+            igstRate: isInterState ? activeFreightTaxRate : 0,
+            igstAmount: freightIgstAmt,
+            totalTaxAmount: freightTaxTotal
+          }
+        ]
+      : bardanaCalc.hsnSummary
+
+  const cgstTotal = Math.round((bardanaCalc.cgstTotal + (isInterState ? 0 : freightHalfAmt)) * 100) / 100
+  const sgstTotal = Math.round((bardanaCalc.sgstTotal + (isInterState ? 0 : freightHalfAmt)) * 100) / 100
+  const igstTotal = Math.round((bardanaCalc.igstTotal + (isInterState ? freightIgstAmt : 0)) * 100) / 100
+  const totalTaxAmount = isInterState ? igstTotal : Math.round((cgstTotal + sgstTotal) * 100) / 100
 
   const rawGrandTotal = subtotal + activeBardana + totalTaxAmount + freightCharges - extraDiscount
   const roundedGrandTotal = Math.round(rawGrandTotal)
@@ -472,6 +507,7 @@ export default function KiyavaInvoiceForm({
       igstAmount: igstTotal,
       totalTaxAmount,
       freightCharges,
+      ...(isKiyavaPurchase ? { freightTaxRate: activeFreightTaxRate } : {}),
       otherCharges: activeBardana,
       ...(isKiyavaPurchase ? { bardanaMajdori: activeBardana } : {}),
       extraDiscount,
@@ -822,7 +858,7 @@ export default function KiyavaInvoiceForm({
         </div>
 
         {/* Table */}
-        <div className="border border-slate-200 rounded-xl">
+        <div className="border border-slate-200 rounded-xl overflow-x-auto custom-scrollbar">
           <table className="w-full text-xs text-left border-collapse min-w-[760px]">
             <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase text-[10px] border-b border-slate-200">
               <tr>
@@ -1137,31 +1173,60 @@ export default function KiyavaInvoiceForm({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             <div>
-              <label className="text-[11px] font-bold text-slate-500 uppercase mb-1 block">
-                Freight / Transport (₹)
-              </label>
+              <div className="flex items-center justify-between gap-2 min-h-[24px] mb-1">
+                <label className="text-[11px] font-bold text-slate-500 uppercase whitespace-nowrap">
+                  Freight / Transport (₹)
+                </label>
+                {isKiyavaPurchase && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {[0, 5, 18].map((rate) => (
+                      <button
+                        key={rate}
+                        type="button"
+                        onClick={() => setFreightTaxRate(rate)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer transition-colors ${
+                          freightTaxRate === rate
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                        }`}
+                      >
+                        {rate}%
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <input
                 type="number"
                 min="0"
+                step="any"
                 value={freightCharges}
                 onChange={(e) => setFreightCharges(parseFloat(e.target.value) || 0)}
                 placeholder="0.00"
-                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold text-right text-slate-900 outline-none"
+                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold text-right text-slate-900 outline-none focus:border-blue-500"
               />
+              {isKiyavaPurchase && freightCharges > 0 && activeFreightTaxRate > 0 && (
+                <p className="text-[10px] font-bold text-blue-600 mt-1 text-right">
+                  + {activeFreightTaxRate}% GST on Freight: ₹{freightTaxTotal.toFixed(2)}
+                </p>
+              )}
             </div>
             <div>
-              <label className="text-[11px] font-bold text-slate-500 uppercase mb-1 block">
-                Special Discount (₹)
-              </label>
+              <div className="flex items-center min-h-[24px] mb-1">
+                <label className="text-[11px] font-bold text-slate-500 uppercase">
+                  Special Discount (₹)
+                </label>
+              </div>
               <input
                 type="number"
                 min="0"
+                step="any"
                 value={extraDiscount}
                 onChange={(e) => setExtraDiscount(parseFloat(e.target.value) || 0)}
                 placeholder="0.00"
-                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold text-right text-slate-900 outline-none"
+                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold text-right text-slate-900 outline-none focus:border-blue-500"
               />
             </div>
           </div>
@@ -1235,7 +1300,9 @@ export default function KiyavaInvoiceForm({
 
             {freightCharges > 0 && (
               <div className="flex justify-between text-amber-300">
-                <span>Add : Freight Charges:</span>
+                <span>
+                  Add : Freight Charges{isKiyavaPurchase && activeFreightTaxRate > 0 ? ` (GST ${activeFreightTaxRate}%)` : ''}:
+                </span>
                 <span className="font-mono font-bold">+₹{freightCharges.toFixed(2)}</span>
               </div>
             )}

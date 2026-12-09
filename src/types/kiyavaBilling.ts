@@ -129,6 +129,7 @@ export interface KiyavaInvoice {
 
   // Adjustments
   freightCharges: number
+  freightTaxRate?: number // GST % on Freight (0, 5, 18) in Kiyava Purchase
   otherCharges: number
   bardanaMajdori?: number // Additional Bardana & Majdori appropriated by item value (Kiyava Purchase only)
   extraDiscount: number

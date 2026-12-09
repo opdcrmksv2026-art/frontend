@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react'
 import { KiyavaInvoice } from '@/types/kiyavaBilling'
-import { getInvoiceBardanaAmount } from '@/lib/kiyavaBardana'
+import { getInvoiceBardanaAmount, getInvoiceFreightTaxRate } from '@/lib/kiyavaBardana'
 import { Printer, X, Copy, Check, ZoomIn, ZoomOut } from 'lucide-react'
 
 interface TallyInvoicePrintProps {
@@ -22,6 +22,7 @@ export default function TallyInvoicePrint({ invoice, onClose, isKiyava = false }
   // For a PURCHASE: invoice.buyer is the Supplier/Seller who issued this Tax Invoice, and invoice.company is the Purchaser/Buyer.
   const isPurchase = (invoice.type || 'SALE') === 'PURCHASE'
   const bardanaAmount = isKiyava && isPurchase ? getInvoiceBardanaAmount(invoice) : 0
+  const freightTaxRate = isKiyava && isPurchase ? getInvoiceFreightTaxRate(invoice) : 0
   const totalHsnTaxable =
     invoice.hsnSummary && invoice.hsnSummary.length > 0
       ? invoice.hsnSummary.reduce((sum, h) => sum + (Number(h.taxableValue) || 0), 0)
@@ -530,7 +531,7 @@ export default function TallyInvoicePrint({ invoice, onClose, isKiyava = false }
             {invoice.freightCharges > 0 && (
               <tr className="font-sans font-semibold text-black">
                 <td colSpan={8} className="border-r border-black p-1 text-right">
-                  Add : Freight &amp; Forwarding Charges
+                  Add : Freight &amp; Forwarding Charges{freightTaxRate > 0 ? ` (GST ${freightTaxRate}%)` : ''}
                 </td>
                 <td className="p-1 text-right font-mono font-bold">
                   {invoice.freightCharges.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
