@@ -115,6 +115,7 @@ export default function StockRegisterTab({
       let netTransferredToStoreQty = 0
       let convertedOutToFinishedGoodQty = 0
       let receivedFromRawTransferQty = 0
+      let wasteQty = 0
 
       stockTransfers.forEach(tr => {
         const isSourceMatch = tr.itemId === item.id || isItemMatch(tr.itemName, item.name, item.id, tr.itemId)
@@ -128,6 +129,7 @@ export default function StockRegisterTab({
         if (isSourceMatch) {
           if (tr.direction === 'FACTORY_TO_STORE') {
             netTransferredToStoreQty += tr.quantity
+            wasteQty += Number(tr.wasteQuantity) || 0
           } else if (tr.direction === 'STORE_TO_FACTORY') {
             if (hasDistinctTarget) {
               // Deduct from Store and convert into Target Finished Good in Factory
@@ -145,12 +147,12 @@ export default function StockRegisterTab({
       })
 
       // Location Balances (Production goods + converted transfers enter Factory; Store stock increases on transfer from Factory)
-      const factoryClosingQty = mfgProducedQty + receivedFromRawTransferQty - netTransferredToStoreQty - soldFromFactoryQty
+      const factoryClosingQty = mfgProducedQty + receivedFromRawTransferQty - netTransferredToStoreQty - wasteQty - soldFromFactoryQty
       const storeClosingQty = openingQty + purchasedQty + netTransferredToStoreQty - mfgConsumedQty - convertedOutToFinishedGoodQty - soldFromStoreQty
 
       // Final Closing Stock
       const totalIn = openingQty + purchasedQty + mfgProducedQty + receivedFromRawTransferQty
-      const totalOut = soldQty + mfgConsumedQty + convertedOutToFinishedGoodQty
+      const totalOut = soldQty + mfgConsumedQty + convertedOutToFinishedGoodQty + wasteQty
       const closingQty = totalIn - totalOut
 
       return {
@@ -162,6 +164,7 @@ export default function StockRegisterTab({
         soldFromFactoryQty,
         mfgProducedQty: mfgProducedQty + receivedFromRawTransferQty,
         mfgConsumedQty: mfgConsumedQty + convertedOutToFinishedGoodQty,
+        wasteQty,
         transferredToFactoryQty: -netTransferredToStoreQty,
         transferredToStoreQty: netTransferredToStoreQty,
         storeClosingQty,
@@ -284,6 +287,7 @@ export default function StockRegisterTab({
                 <th className="p-3 text-right text-purple-600 bg-purple-50/30">Mfg (In/Out)</th>
                 {showLocationSplit && (
                   <>
+                    <th className="p-3 text-right text-amber-700 bg-amber-50/50 border-l border-slate-200">Waste</th>
                     <th className="p-3 text-right text-teal-700 bg-teal-50/50 border-l border-slate-200">🏪 KSV Store</th>
                     <th className="p-3 text-right text-indigo-700 bg-indigo-50/50">🏭 KSV Factory</th>
                   </>
@@ -331,6 +335,15 @@ export default function StockRegisterTab({
                   </td>
                   {showLocationSplit && (
                     <>
+                      <td className="p-3 text-right bg-amber-50/20 border-l border-slate-200 font-mono">
+                        {item.wasteQty > 0 ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg font-black text-xs bg-rose-100 text-rose-700">
+                            -{item.wasteQty} <span className="text-[9px] font-bold ml-1 uppercase">{item.defaultUnit}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
                       <td className="p-3 text-right bg-teal-50/20 border-l border-slate-200 font-mono">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-black text-xs ${
                           item.storeClosingQty > 0 ? 'bg-teal-100 text-teal-800' : item.storeClosingQty < 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'

@@ -103,6 +103,7 @@ export default function KiyavaPage() {
     itemName: string
     targetFinishedGood: string
     quantity: number
+    wasteQuantity: number
     unit: string
     direction: 'STORE_TO_FACTORY' | 'FACTORY_TO_STORE'
     date: string
@@ -115,6 +116,7 @@ export default function KiyavaPage() {
     itemName: '',
     targetFinishedGood: '',
     quantity: 1,
+    wasteQuantity: 0,
     unit: 'PCS',
     direction: 'FACTORY_TO_STORE',
     date: new Date().toISOString().split('T')[0],
@@ -431,6 +433,7 @@ export default function KiyavaPage() {
     let netTransferredToStoreQty = 0
     let convertedOutToFinishedGoodQty = 0
     let receivedFromRawTransferQty = 0
+    let wasteQty = 0
 
     stockTransfers.forEach((tr) => {
       const isSourceMatch = tr.itemId === itemId || cleanName(tr.itemName) === targetNameClean
@@ -443,6 +446,7 @@ export default function KiyavaPage() {
       if (isSourceMatch) {
         if (tr.direction === 'FACTORY_TO_STORE') {
           netTransferredToStoreQty += tr.quantity
+          wasteQty += Number(tr.wasteQuantity) || 0
         } else if (tr.direction === 'STORE_TO_FACTORY') {
           if (hasDistinctTarget) {
             convertedOutToFinishedGoodQty += tr.quantity
@@ -460,8 +464,8 @@ export default function KiyavaPage() {
     // Store Closing: Opening + Purchased + Received from Factory - Raw Materials Consumed - Converted Transfers - Sold from Store
     const storeClosingQty = openingQty + purchasedQty + netTransferredToStoreQty - consumedQty - convertedOutToFinishedGoodQty - soldFromStoreQty
 
-    // Factory Closing: Produced in Factory + Received via Raw Transfers - Transferred to Store - Sold from Factory
-    const factoryClosingQty = manufacturedQty + receivedFromRawTransferQty - netTransferredToStoreQty - soldFromFactoryQty
+    // Factory Closing: Produced in Factory + Received via Raw Transfers - Transferred to Store - Waste - Sold from Factory
+    const factoryClosingQty = manufacturedQty + receivedFromRawTransferQty - netTransferredToStoreQty - wasteQty - soldFromFactoryQty
 
     const closingQty = storeClosingQty + factoryClosingQty
 
@@ -473,6 +477,7 @@ export default function KiyavaPage() {
       soldFromFactoryQty,
       manufacturedQty: manufacturedQty + receivedFromRawTransferQty,
       consumedQty: consumedQty + convertedOutToFinishedGoodQty,
+      wasteQty,
       transferredToFactoryQty: -netTransferredToStoreQty,
       transferredToStoreQty: netTransferredToStoreQty,
       storeClosingQty,
@@ -595,6 +600,7 @@ export default function KiyavaPage() {
       itemName: tr.itemName,
       targetFinishedGood: tr.targetFinishedGood || '',
       quantity: tr.quantity,
+      wasteQuantity: Number(tr.wasteQuantity) || 0,
       unit: tr.unit || 'PCS',
       direction: tr.direction,
       date: tr.date || new Date().toISOString().split('T')[0],
@@ -620,6 +626,7 @@ export default function KiyavaPage() {
         itemName: item.name,
         targetFinishedGood: '',
         quantity: hasFactory ? breakdown.factoryClosingQty : (breakdown.storeClosingQty > 0 ? breakdown.storeClosingQty : 1),
+        wasteQuantity: 0,
         unit: item.defaultUnit || 'PCS',
         direction: hasFactory ? 'FACTORY_TO_STORE' : (breakdown.storeClosingQty > 0 ? 'STORE_TO_FACTORY' : 'FACTORY_TO_STORE'),
         date: new Date().toISOString().split('T')[0],
@@ -638,6 +645,7 @@ export default function KiyavaPage() {
         itemName: defaultName,
         targetFinishedGood: '',
         quantity: 1,
+        wasteQuantity: 0,
         unit: firstMfg?.unit || firstItem?.defaultUnit || 'PCS',
         direction: 'FACTORY_TO_STORE',
         date: new Date().toISOString().split('T')[0],
@@ -670,6 +678,7 @@ export default function KiyavaPage() {
               itemName: transferForm.itemName.trim(),
               targetFinishedGood: transferForm.targetFinishedGood.trim(),
               quantity: Number(transferForm.quantity) || 0,
+              wasteQuantity: transferForm.direction === 'FACTORY_TO_STORE' ? (Number(transferForm.wasteQuantity) || 0) : 0,
               unit: transferForm.unit || 'PCS',
               direction: transferForm.direction,
               purpose: transferForm.purpose.trim(),
@@ -688,6 +697,7 @@ export default function KiyavaPage() {
         itemName: transferForm.itemName.trim(),
         targetFinishedGood: transferForm.targetFinishedGood.trim(),
         quantity: Number(transferForm.quantity) || 0,
+        wasteQuantity: transferForm.direction === 'FACTORY_TO_STORE' ? (Number(transferForm.wasteQuantity) || 0) : 0,
         unit: transferForm.unit || 'PCS',
         direction: transferForm.direction,
         purpose: transferForm.purpose.trim(),
@@ -2594,6 +2604,7 @@ export default function KiyavaPage() {
                         <th className="p-3">Product Name</th>
                         <th className="p-3">Transfer Direction</th>
                         <th className="p-3 text-right">Quantity Transferred</th>
+                        <th className="p-3 text-right">Waste</th>
                         <th className="p-3">Purpose / Reason</th>
                         <th className="p-3">Notes</th>
                         <th className="p-3 text-right pr-5">Action</th>
@@ -2625,6 +2636,15 @@ export default function KiyavaPage() {
                           </td>
                           <td className="p-3 text-right font-mono font-black text-indigo-700">
                             {tr.quantity} <span className="text-[10px] uppercase">{tr.unit}</span>
+                          </td>
+                          <td className="p-3 text-right font-mono font-bold">
+                            {Number(tr.wasteQuantity) > 0 ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10.5px]">
+                                -{tr.wasteQuantity} {tr.unit}
+                              </span>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
                           </td>
                           <td className="p-3">
                             {tr.targetFinishedGood || tr.purpose ? (
@@ -3104,8 +3124,8 @@ export default function KiyavaPage() {
                   </div>
                 )}
 
-                {/* Quantity & Date */}
-                <div className="grid grid-cols-2 gap-3">
+                {/* Quantity, Waste (Factory -> Store only) & Date */}
+                <div className={`grid ${transferForm.direction === 'FACTORY_TO_STORE' ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
                   <div>
                     <div className="flex justify-between items-center mb-1">
                       <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
@@ -3114,7 +3134,12 @@ export default function KiyavaPage() {
                       {maxAvailable > 0 && (
                         <button
                           type="button"
-                          onClick={() => setTransferForm({ ...transferForm, quantity: maxAvailable })}
+                          onClick={() =>
+                            setTransferForm({
+                              ...transferForm,
+                              quantity: Math.max(0, maxAvailable - (transferForm.direction === 'FACTORY_TO_STORE' ? (Number(transferForm.wasteQuantity) || 0) : 0))
+                            })
+                          }
                           className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
                         >
                           Max ({maxAvailable})
@@ -3131,6 +3156,22 @@ export default function KiyavaPage() {
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-black text-slate-900 outline-none focus:border-indigo-500"
                     />
                   </div>
+                  {transferForm.direction === 'FACTORY_TO_STORE' && (
+                    <div>
+                      <label className="text-[10px] font-extrabold text-rose-600 uppercase tracking-wider mb-1 block">
+                        Waste Qty ({transferForm.unit})
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={transferForm.wasteQuantity || ''}
+                        onChange={(e) => setTransferForm({ ...transferForm, wasteQuantity: parseFloat(e.target.value) || 0 })}
+                        placeholder="0"
+                        className="w-full px-3 py-2 bg-rose-50/50 border border-rose-200 rounded-xl text-xs font-mono font-black text-rose-800 outline-none focus:border-rose-500"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block">
                       Transfer Date *
@@ -3144,6 +3185,13 @@ export default function KiyavaPage() {
                     />
                   </div>
                 </div>
+                {transferForm.direction === 'FACTORY_TO_STORE' && (Number(transferForm.wasteQuantity) || 0) > 0 && (
+                  <div className="px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl text-[11px] font-bold text-rose-800 flex flex-wrap items-center justify-between gap-2">
+                    <span>Store me add: <strong className="font-mono">+{transferForm.quantity} {transferForm.unit}</strong></span>
+                    <span>Waste: <strong className="font-mono">-{transferForm.wasteQuantity} {transferForm.unit}</strong></span>
+                    <span>Factory se total deduct: <strong className="font-mono">-{(Number(transferForm.quantity) || 0) + (Number(transferForm.wasteQuantity) || 0)} {transferForm.unit}</strong></span>
+                  </div>
+                )}
 
                 {/* Batch No & Notes */}
                 <div className="grid grid-cols-3 gap-3">
@@ -3288,6 +3336,7 @@ export default function KiyavaPage() {
                     <th className="border-r border-slate-400 p-2 text-left">Product / Finished Good Name</th>
                     <th className="border-r border-slate-400 p-2 text-left">Transfer Direction</th>
                     <th className="border-r border-slate-400 p-2 text-right">Qty Transferred</th>
+                    <th className="border-r border-slate-400 p-2 text-right">Waste</th>
                     <th className="border-r border-slate-400 p-2 text-left">Purpose / Reason</th>
                     <th className="p-2 text-left">Remarks / Notes</th>
                   </tr>
@@ -3307,6 +3356,9 @@ export default function KiyavaPage() {
                       <td className="p-2 border-r border-slate-300 text-right font-mono font-black text-slate-900">
                         {tr.quantity} <span className="text-[10px] uppercase">{tr.unit}</span>
                       </td>
+                      <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-rose-700">
+                        {Number(tr.wasteQuantity) > 0 ? `-${tr.wasteQuantity} ${tr.unit}` : '—'}
+                      </td>
                       <td className="p-2 border-r border-slate-300 font-semibold text-slate-800">{tr.purpose || '—'}</td>
                       <td className="p-2 text-slate-700">{tr.notes || '—'}</td>
                     </tr>
@@ -3321,6 +3373,7 @@ export default function KiyavaPage() {
                       {totalTransferredQty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
                       {isSingle ? singleTr.unit : ''}
                     </td>
+                    <td className="p-2 border-r border-slate-400"></td>
                     <td className="p-2 border-r border-slate-400"></td>
                     <td className="p-2"></td>
                   </tr>

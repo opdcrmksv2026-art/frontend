@@ -196,6 +196,7 @@ export interface StockTransferLog {
   itemName: string
   targetFinishedGood?: string // Target finished good being produced/prepared
   quantity: number
+  wasteQuantity?: number // Processing/grinding waste when transferring Factory -> Store
   unit: string
   direction: 'STORE_TO_FACTORY' | 'FACTORY_TO_STORE'
   purpose?: string // Reason / Purpose for sending stock (e.g. Manufacturing, Packing, Sale Dispatch)
