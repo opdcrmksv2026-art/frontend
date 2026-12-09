@@ -424,18 +424,44 @@ export default function KiyavaPage() {
       return sum + consumed.reduce((s, rm) => s + (rm.quantity || 0), 0)
     }, 0)
 
-    // Net Transferred from Kiyava Factory to Kiyava Store
-    const netTransferredToStoreQty = stockTransfers
-      .filter((tr) => tr.itemId === itemId || tr.itemName.toLowerCase() === nameLower)
-      .reduce((sum, tr) => {
-        return sum + (tr.direction === 'FACTORY_TO_STORE' ? tr.quantity : (tr.direction === 'STORE_TO_FACTORY' ? -tr.quantity : 0))
-      }, 0)
+    // Stock Transfers between Kiyava Store and Kiyava Factory
+    const cleanName = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim()
+    const targetNameClean = cleanName(itemName)
 
-    // Store Closing: Opening + Purchased + Received from Factory - Raw Materials Consumed - Sold from Store
-    const storeClosingQty = openingQty + purchasedQty + netTransferredToStoreQty - consumedQty - soldFromStoreQty
+    let netTransferredToStoreQty = 0
+    let convertedOutToFinishedGoodQty = 0
+    let receivedFromRawTransferQty = 0
 
-    // Factory Closing: Produced in Factory - Transferred to Store - Sold from Factory
-    const factoryClosingQty = manufacturedQty - netTransferredToStoreQty - soldFromFactoryQty
+    stockTransfers.forEach((tr) => {
+      const isSourceMatch = tr.itemId === itemId || cleanName(tr.itemName) === targetNameClean
+      const hasDistinctTarget =
+        tr.direction === 'STORE_TO_FACTORY' &&
+        Boolean(tr.targetFinishedGood && tr.targetFinishedGood.trim()) &&
+        cleanName(tr.targetFinishedGood) !== cleanName(tr.itemName)
+      const isTargetMatch = hasDistinctTarget && cleanName(tr.targetFinishedGood) === targetNameClean
+
+      if (isSourceMatch) {
+        if (tr.direction === 'FACTORY_TO_STORE') {
+          netTransferredToStoreQty += tr.quantity
+        } else if (tr.direction === 'STORE_TO_FACTORY') {
+          if (hasDistinctTarget) {
+            convertedOutToFinishedGoodQty += tr.quantity
+          } else {
+            netTransferredToStoreQty -= tr.quantity
+          }
+        }
+      }
+
+      if (isTargetMatch) {
+        receivedFromRawTransferQty += tr.quantity
+      }
+    })
+
+    // Store Closing: Opening + Purchased + Received from Factory - Raw Materials Consumed - Converted Transfers - Sold from Store
+    const storeClosingQty = openingQty + purchasedQty + netTransferredToStoreQty - consumedQty - convertedOutToFinishedGoodQty - soldFromStoreQty
+
+    // Factory Closing: Produced in Factory + Received via Raw Transfers - Transferred to Store - Sold from Factory
+    const factoryClosingQty = manufacturedQty + receivedFromRawTransferQty - netTransferredToStoreQty - soldFromFactoryQty
 
     const closingQty = storeClosingQty + factoryClosingQty
 
@@ -445,8 +471,8 @@ export default function KiyavaPage() {
       soldQty,
       soldFromStoreQty,
       soldFromFactoryQty,
-      manufacturedQty,
-      consumedQty,
+      manufacturedQty: manufacturedQty + receivedFromRawTransferQty,
+      consumedQty: consumedQty + convertedOutToFinishedGoodQty,
       transferredToFactoryQty: -netTransferredToStoreQty,
       transferredToStoreQty: netTransferredToStoreQty,
       storeClosingQty,

@@ -113,23 +113,44 @@ export default function StockRegisterTab({
       
       // 6. Stock Transfers (KSV Factory <-> KSV Store)
       let netTransferredToStoreQty = 0
+      let convertedOutToFinishedGoodQty = 0
+      let receivedFromRawTransferQty = 0
+
       stockTransfers.forEach(tr => {
-        if (tr.itemId === item.id || isItemMatch(tr.itemName, item.name, item.id, tr.itemId)) {
+        const isSourceMatch = tr.itemId === item.id || isItemMatch(tr.itemName, item.name, item.id, tr.itemId)
+        const hasDistinctTarget =
+          tr.direction === 'STORE_TO_FACTORY' &&
+          Boolean(tr.targetFinishedGood && tr.targetFinishedGood.trim()) &&
+          !isItemMatch(tr.targetFinishedGood, tr.itemName)
+        const isTargetMatch =
+          hasDistinctTarget && isItemMatch(tr.targetFinishedGood, item.name, item.id)
+
+        if (isSourceMatch) {
           if (tr.direction === 'FACTORY_TO_STORE') {
             netTransferredToStoreQty += tr.quantity
           } else if (tr.direction === 'STORE_TO_FACTORY') {
-            netTransferredToStoreQty -= tr.quantity
+            if (hasDistinctTarget) {
+              // Deduct from Store and convert into Target Finished Good in Factory
+              convertedOutToFinishedGoodQty += tr.quantity
+            } else {
+              netTransferredToStoreQty -= tr.quantity
+            }
           }
+        }
+
+        if (isTargetMatch) {
+          // Received into Factory as Target Finished Good
+          receivedFromRawTransferQty += tr.quantity
         }
       })
 
-      // Location Balances (Production goods enter KSV Factory; Store stock increases on transfer from Factory)
-      const factoryClosingQty = mfgProducedQty - netTransferredToStoreQty - soldFromFactoryQty
-      const storeClosingQty = openingQty + purchasedQty + netTransferredToStoreQty - mfgConsumedQty - soldFromStoreQty
+      // Location Balances (Production goods + converted transfers enter Factory; Store stock increases on transfer from Factory)
+      const factoryClosingQty = mfgProducedQty + receivedFromRawTransferQty - netTransferredToStoreQty - soldFromFactoryQty
+      const storeClosingQty = openingQty + purchasedQty + netTransferredToStoreQty - mfgConsumedQty - convertedOutToFinishedGoodQty - soldFromStoreQty
 
       // Final Closing Stock
-      const totalIn = openingQty + purchasedQty + mfgProducedQty
-      const totalOut = soldQty + mfgConsumedQty
+      const totalIn = openingQty + purchasedQty + mfgProducedQty + receivedFromRawTransferQty
+      const totalOut = soldQty + mfgConsumedQty + convertedOutToFinishedGoodQty
       const closingQty = totalIn - totalOut
 
       return {
@@ -139,8 +160,8 @@ export default function StockRegisterTab({
         soldQty,
         soldFromStoreQty,
         soldFromFactoryQty,
-        mfgProducedQty,
-        mfgConsumedQty,
+        mfgProducedQty: mfgProducedQty + receivedFromRawTransferQty,
+        mfgConsumedQty: mfgConsumedQty + convertedOutToFinishedGoodQty,
         transferredToFactoryQty: -netTransferredToStoreQty,
         transferredToStoreQty: netTransferredToStoreQty,
         storeClosingQty,
