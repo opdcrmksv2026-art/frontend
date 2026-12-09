@@ -93,6 +93,7 @@ export default function KiyavaPage() {
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false)
   const [transferProductQuery, setTransferProductQuery] = useState('')
   const [isTransferProductOpen, setIsTransferProductOpen] = useState(false)
+  const [isTransferPurposeOpen, setIsTransferPurposeOpen] = useState(false)
   const [editingTransferId, setEditingTransferId] = useState<string | null>(null)
   const [selectedTransfersForPrint, setSelectedTransfersForPrint] = useState<StockTransferLog[] | null>(null)
   const [transferForm, setTransferForm] = useState<{
@@ -100,6 +101,7 @@ export default function KiyavaPage() {
     batchNo: string
     itemId: string
     itemName: string
+    targetFinishedGood: string
     quantity: number
     unit: string
     direction: 'STORE_TO_FACTORY' | 'FACTORY_TO_STORE'
@@ -111,6 +113,7 @@ export default function KiyavaPage() {
     batchNo: '',
     itemId: '',
     itemName: '',
+    targetFinishedGood: '',
     quantity: 1,
     unit: 'PCS',
     direction: 'FACTORY_TO_STORE',
@@ -564,6 +567,7 @@ export default function KiyavaPage() {
       batchNo: tr.batchNo || '',
       itemId: tr.itemId || '',
       itemName: tr.itemName,
+      targetFinishedGood: tr.targetFinishedGood || '',
       quantity: tr.quantity,
       unit: tr.unit || 'PCS',
       direction: tr.direction,
@@ -573,6 +577,7 @@ export default function KiyavaPage() {
     })
     setTransferProductQuery(tr.itemName || '')
     setIsTransferProductOpen(false)
+    setIsTransferPurposeOpen(false)
     setIsTransferModalOpen(true)
   }
 
@@ -587,6 +592,7 @@ export default function KiyavaPage() {
         batchNo: '',
         itemId: item.id,
         itemName: item.name,
+        targetFinishedGood: '',
         quantity: hasFactory ? breakdown.factoryClosingQty : (breakdown.storeClosingQty > 0 ? breakdown.storeClosingQty : 1),
         unit: item.defaultUnit || 'PCS',
         direction: hasFactory ? 'FACTORY_TO_STORE' : (breakdown.storeClosingQty > 0 ? 'STORE_TO_FACTORY' : 'FACTORY_TO_STORE'),
@@ -604,6 +610,7 @@ export default function KiyavaPage() {
         batchNo: firstMfg?.batchNo || '',
         itemId: firstMfg?.finishedGoodItemId || firstItem?.id || '',
         itemName: defaultName,
+        targetFinishedGood: '',
         quantity: 1,
         unit: firstMfg?.unit || firstItem?.defaultUnit || 'PCS',
         direction: 'FACTORY_TO_STORE',
@@ -614,6 +621,7 @@ export default function KiyavaPage() {
       setTransferProductQuery(defaultName)
     }
     setIsTransferProductOpen(false)
+    setIsTransferPurposeOpen(false)
     setIsTransferModalOpen(true)
   }
 
@@ -634,6 +642,7 @@ export default function KiyavaPage() {
               batchNo: transferForm.batchNo || undefined,
               itemId: transferForm.itemId || tr.itemId || `item_${Date.now()}`,
               itemName: transferForm.itemName.trim(),
+              targetFinishedGood: transferForm.targetFinishedGood.trim(),
               quantity: Number(transferForm.quantity) || 0,
               unit: transferForm.unit || 'PCS',
               direction: transferForm.direction,
@@ -651,6 +660,7 @@ export default function KiyavaPage() {
         batchNo: transferForm.batchNo || undefined,
         itemId: transferForm.itemId || `item_${Date.now()}`,
         itemName: transferForm.itemName.trim(),
+        targetFinishedGood: transferForm.targetFinishedGood.trim(),
         quantity: Number(transferForm.quantity) || 0,
         unit: transferForm.unit || 'PCS',
         direction: transferForm.direction,
@@ -1685,13 +1695,49 @@ export default function KiyavaPage() {
               <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
                 Ledger is clean. Click below to create your first authentic Tally Tax Invoice.
               </p>
-              <div className="pt-1">
-                <button
-                  onClick={() => setActiveTab('create-sell')}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Create Tax Invoice
-                </button>
+              <div className="pt-1 flex items-center justify-center gap-2">
+                {invoiceSummaryType === 'PURCHASE' ? (
+                  <button
+                    onClick={() => {
+                      setEditingInvoice(null)
+                      setActiveTab('create-purchase')
+                    }}
+                    className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Create Purchase Invoice
+                  </button>
+                ) : invoiceSummaryType === 'SALE' ? (
+                  <button
+                    onClick={() => {
+                      setEditingInvoice(null)
+                      setActiveTab('create-sell')
+                    }}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Create Sale Invoice
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => {
+                        setEditingInvoice(null)
+                        setActiveTab('create-sell')
+                      }}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Create Sale Invoice
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingInvoice(null)
+                        setActiveTab('create-purchase')
+                      }}
+                      className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Create Purchase Invoice
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -2555,10 +2601,19 @@ export default function KiyavaPage() {
                             {tr.quantity} <span className="text-[10px] uppercase">{tr.unit}</span>
                           </td>
                           <td className="p-3">
-                            {tr.purpose ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10.5px]">
-                                {tr.purpose}
-                              </span>
+                            {tr.targetFinishedGood || tr.purpose ? (
+                              <div className="space-y-0.5">
+                                {tr.targetFinishedGood && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10.5px] mr-1">
+                                    → {tr.targetFinishedGood}
+                                  </span>
+                                )}
+                                {tr.purpose && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10.5px]">
+                                    {tr.purpose}
+                                  </span>
+                                )}
+                              </div>
                             ) : (
                               <span className="text-slate-300">—</span>
                             )}
@@ -2739,7 +2794,9 @@ export default function KiyavaPage() {
                 {/* Product Selection (Searchable Input + Dropdown) */}
                 <div className="relative">
                   <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block">
-                    Finished Good / Product *
+                    {transferForm.direction === 'STORE_TO_FACTORY'
+                      ? 'Raw Material / Product (Jo Bhej Rahe Hain) *'
+                      : 'Finished Good / Product *'}
                   </label>
                   {(() => {
                     const allTransferProducts = Array.from(
@@ -2872,10 +2929,122 @@ export default function KiyavaPage() {
                   })()}
                 </div>
 
-                {/* Purpose / Kis Liye Bhej Rahe Hain (directly below Product) */}
+                {/* Target Finished Good (Searchable Dropdown) */}
+                <div className="relative">
+                  <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block">
+                    Target Finished Good (Jo Product Banega)
+                  </label>
+                  {(() => {
+                    const allTargetProducts = Array.from(
+                      new Set([
+                        ...manufacturingLogs.map((m) => m.finishedGoodName),
+                        ...catalog.map((c) => c.name)
+                      ])
+                    ).filter(Boolean) as string[]
+
+                    const targetClean = (transferForm.targetFinishedGood || '').trim().toLowerCase()
+                    const isExactProduct = allTargetProducts.some(
+                      (n) => n.toLowerCase() === targetClean
+                    )
+                    const filteredTargets =
+                      !targetClean || isExactProduct
+                        ? allTargetProducts
+                        : allTargetProducts.filter((name) =>
+                            name.toLowerCase().includes(targetClean)
+                          )
+
+                    return (
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={transferForm.targetFinishedGood}
+                          onFocus={() => setIsTransferPurposeOpen(true)}
+                          onBlur={() => setTimeout(() => setIsTransferPurposeOpen(false), 150)}
+                          onChange={(e) => {
+                            setTransferForm({ ...transferForm, targetFinishedGood: e.target.value })
+                            setIsTransferPurposeOpen(true)
+                          }}
+                          placeholder="Search finished good (e.g. AMALA POWDER, TRIPHALA CHURAN)..."
+                          className="w-full pl-9 pr-14 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white rounded-xl text-xs font-bold text-slate-900 outline-none transition-all"
+                        />
+                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                          {transferForm.targetFinishedGood && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                setTransferForm({ ...transferForm, targetFinishedGood: '' })
+                                setIsTransferPurposeOpen(true)
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-slate-100 cursor-pointer"
+                              title="Clear"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              setIsTransferPurposeOpen((o) => !o)
+                            }}
+                            className="p-1 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100 cursor-pointer"
+                            title="Toggle finished goods list"
+                          >
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isTransferPurposeOpen ? 'rotate-180' : ''}`} />
+                          </button>
+                        </div>
+
+                        {isTransferPurposeOpen && (
+                          <div className="absolute z-50 left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-52 overflow-y-auto custom-scrollbar">
+                            <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0">
+                              <span>Finished Goods / Products</span>
+                              <span>{filteredTargets.length} found</span>
+                            </div>
+                            {filteredTargets.length > 0 ? (
+                              filteredTargets.map((name) => {
+                                const isSelected = name.toLowerCase() === targetClean
+                                return (
+                                  <div
+                                    key={name}
+                                    onMouseDown={(e) => {
+                                      e.preventDefault()
+                                      setTransferForm({ ...transferForm, targetFinishedGood: name })
+                                      setIsTransferPurposeOpen(false)
+                                    }}
+                                    className={`px-3.5 py-2 text-xs font-bold cursor-pointer border-b border-slate-50 last:border-0 flex items-center justify-between transition-colors ${
+                                      isSelected
+                                        ? 'bg-indigo-600 text-white'
+                                        : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                    }`}
+                                  >
+                                    <span className="truncate">{name}</span>
+                                    {isSelected && (
+                                      <span className="text-[9px] font-black uppercase bg-white/20 px-1.5 py-0.5 rounded">
+                                        Selected
+                                      </span>
+                                    )}
+                                  </div>
+                                )
+                              })
+                            ) : (
+                              <div className="px-4 py-3 text-center text-xs text-slate-500 font-medium">
+                                Custom finished good: &quot;{transferForm.targetFinishedGood}&quot;
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
+                </div>
+
+                {/* Transfer Purpose / Reason */}
                 <div>
                   <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block">
-                    Kis Liye Bhej Rahe Hain (Purpose / Target Item) *
+                    Transfer Purpose / Kis Liye Bhej Rahe Hain *
                   </label>
                   <input
                     type="text"
@@ -2884,8 +3053,8 @@ export default function KiyavaPage() {
                     onChange={(e) => setTransferForm({ ...transferForm, purpose: e.target.value })}
                     placeholder={
                       transferForm.direction === 'STORE_TO_FACTORY'
-                        ? 'e.g. AMALA POWDER / Triphala Churan banane ke liye'
-                        : 'e.g. Sale & Dispatch ke liye Store me'
+                        ? 'e.g. Grinding / Churan banane ke liye / Packing ke liye'
+                        : 'e.g. Sale & Dispatch ke liye Store me bhej rahe hain'
                     }
                     className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white rounded-xl text-xs font-bold text-slate-900 outline-none transition-all"
                   />

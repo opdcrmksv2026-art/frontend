@@ -110,7 +110,7 @@ export default function StockRegisterTab({
           }
         })
       })
-
+      
       // 6. Stock Transfers (KSV Factory <-> KSV Store)
       let netTransferredToStoreQty = 0
       stockTransfers.forEach(tr => {

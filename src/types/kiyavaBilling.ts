@@ -194,6 +194,7 @@ export interface StockTransferLog {
   batchNo?: string
   itemId: string
   itemName: string
+  targetFinishedGood?: string // Target finished good being produced/prepared
   quantity: number
   unit: string
   direction: 'STORE_TO_FACTORY' | 'FACTORY_TO_STORE'
