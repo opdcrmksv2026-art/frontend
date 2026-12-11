@@ -183,6 +183,8 @@ export default function CreateInvoicePage() {
     discountApplied: "0",
     amountCash: "0",
     amountOnline: "0",
+    onlineBank: "",
+    onlineUtr: "",
     billingType: "Non-GST",
 
     // Medical notes
@@ -836,6 +838,13 @@ export default function CreateInvoicePage() {
     const fullAddress = [formData.houseNumber, formData.city, formData.pincode].filter(Boolean).join(", ") || formData.houseNumber || formData.city || "Local Address"
     const effectiveStateCode = formData.stateCode || getStateCode(formData.state || "Himachal Pradesh")
 
+    const onlineMetaParts = [
+      formData.onlineBank ? `Bank: ${formData.onlineBank}` : "",
+      formData.onlineUtr ? `UTR: ${formData.onlineUtr}` : ""
+    ].filter(Boolean)
+    const onlineMetaStr = onlineMetaParts.length > 0 ? `[${onlineMetaParts.join(" | ")}]` : ""
+    const combinedBillNotes = [formData.notes, onlineMetaStr].filter(Boolean).join(" ")
+
     const billData = {
       invoiceNo,
       tokenNo: effectiveTokenNo,
@@ -856,7 +865,7 @@ export default function CreateInvoicePage() {
       combinedKitName,
       combinedDiseases,
       symptoms: formData.symptoms,
-      notes: formData.notes,
+      notes: combinedBillNotes,
       billingType: formData.billingType,
       date: formData.date,
       nextFollowUpDate: formData.nextFollowUpDate,
@@ -867,6 +876,8 @@ export default function CreateInvoicePage() {
       totalDueVal,
       cashVal,
       onlineVal,
+      onlineBank: formData.onlineBank,
+      onlineUtr: formData.onlineUtr,
       totalPaidVal,
       calcResult,
     }
@@ -902,6 +913,8 @@ export default function CreateInvoicePage() {
           totalAmount: totalDueVal,
           amountCash: cashVal,
           amountOnline: onlineVal,
+          onlineBank: formData.onlineBank || null,
+          onlineUtr: formData.onlineUtr || null,
           billingType: formData.billingType,
           opdSection: formData.opdSection || "SOLAN OPD SALE",
           status: "COMPLETED",
@@ -1020,7 +1033,14 @@ export default function CreateInvoicePage() {
               items: clinicInvItems,
               totalQuantity: clinicInvItems.reduce((sum, it) => sum + it.quantity, 0),
               subtotal: totalDueVal,
-              grandTotal: totalDueVal
+              grandTotal: totalDueVal,
+              paymentMode:
+                cashVal > 0 && onlineVal > 0
+                  ? `Split (Cash ₹${cashVal} + Online ₹${onlineVal}${onlineMetaStr ? ` ${onlineMetaStr}` : ""})`
+                  : onlineVal > 0
+                  ? `Online${onlineMetaStr ? ` ${onlineMetaStr}` : ""}`
+                  : "Cash",
+              notes: combinedBillNotes || undefined
             }
             maxxiInvoices.unshift(maxxiInv)
             localStorage.setItem("maxxi_app_invoices", JSON.stringify(maxxiInvoices))
@@ -1895,20 +1915,80 @@ export default function CreateInvoicePage() {
                   </div>
 
                   {/* Online / Google Pay / UPI collection */}
-                  <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl">
-                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <Smartphone className="w-4 h-4 text-indigo-600" /> Online / UPI / Card (₹)
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-3 text-slate-400 text-sm font-bold">₹</span>
+                  <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl space-y-3">
+                    {/* 1. Which Bank Received the Payment */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
+                          Which Bank Received Payment
+                        </label>
+                        {formData.onlineBank && (
+                          <span className="text-[10px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+                            {formData.onlineBank}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {["ICICI", "HDFC", "IDFC"].map((bank) => {
+                          const isSelected = formData.onlineBank === bank
+                          return (
+                            <button
+                              key={bank}
+                              type="button"
+                              onClick={() =>
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  onlineBank: isSelected ? "" : bank
+                                }))
+                              }
+                              className={`py-1.5 px-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                                isSelected
+                                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                                  : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"
+                              }`}
+                            >
+                              {bank}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Amount Input */}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                        <Smartphone className="w-4 h-4 text-indigo-600" /> Online / UPI / Card (₹)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-3 text-slate-400 text-sm font-bold">₹</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={formData.amountOnline}
+                          onChange={(e) => handleNumericChange("amountOnline", e.target.value)}
+                          placeholder="0"
+                          className="w-full px-4 py-2.5 pl-7 bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none text-sm font-bold text-slate-700 text-right transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 2. UTR / Transaction Reference Number */}
+                    <div>
+                      <label className="block text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                        UTR / Ref No. (RTGS / NEFT / UPI / IMPS)
+                      </label>
                       <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={formData.amountOnline}
-                        onChange={(e) => handleNumericChange("amountOnline", e.target.value)}
-                        placeholder="0"
-                        className="w-full px-4 py-2.5 pl-7 bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none text-sm font-bold text-slate-700 text-right transition-all"
+                        type="text"
+                        value={formData.onlineUtr}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            onlineUtr: e.target.value.toUpperCase()
+                          }))
+                        }
+                        placeholder="UTR : Enter RTGS / NEFT / UPI / IMPS No."
+                        className="w-full px-3.5 py-2 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none text-xs font-mono font-bold text-slate-800 placeholder-slate-400 uppercase transition-all"
                       />
                     </div>
                   </div>
@@ -2629,6 +2709,13 @@ export default function CreateInvoicePage() {
                         <span>Online / UPI Paid:</span>
                         <span>₹{generatedBill.onlineVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                       </div>
+                      {generatedBill.onlineVal > 0 && (generatedBill.onlineBank || generatedBill.onlineUtr) && (
+                        <div className="text-[10px] text-indigo-700 font-semibold text-right">
+                          {generatedBill.onlineBank ? `Bank: ${generatedBill.onlineBank}` : ""}
+                          {generatedBill.onlineBank && generatedBill.onlineUtr ? " • " : ""}
+                          {generatedBill.onlineUtr ? `UTR: ${generatedBill.onlineUtr}` : ""}
+                        </div>
+                      )}
                       <div className="flex justify-between font-bold text-emerald-600 border-t border-slate-200/60 pt-1">
                         <span>Total Paid:</span>
                         <span>₹{generatedBill.totalPaidVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>

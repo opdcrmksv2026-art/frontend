@@ -197,10 +197,16 @@ export default function PatientHistoryPage() {
               totalAmount: b.totalDueVal || 0,
               amountCash: b.cashVal || 0,
               amountOnline: b.onlineVal || 0,
+              onlineBank: b.onlineBank || "",
+              onlineUtr: b.onlineUtr || "",
               billingType: b.billingType || "Non-GST",
               status: "COMPLETED",
               symptoms: b.symptoms || "",
-              notes: b.notes || "",
+              notes:
+                b.notes ||
+                [b.onlineBank ? `Bank: ${b.onlineBank}` : "", b.onlineUtr ? `UTR: ${b.onlineUtr}` : ""]
+                  .filter(Boolean)
+                  .join(" | "),
               createdAt: b.date || new Date().toISOString()
             })
           }
@@ -486,7 +492,11 @@ export default function PatientHistoryPage() {
                               ₹{visit.totalAmount} 
                               {(visit.amountCash > 0 || visit.amountOnline > 0) && (
                                 <span className="text-slate-400 text-[10px] font-medium ml-1">
-                                  ({visit.amountCash > 0 ? `Cash: ₹${visit.amountCash}` : ""}{visit.amountCash > 0 && visit.amountOnline > 0 ? ", " : ""}{visit.amountOnline > 0 ? `Online: ₹${visit.amountOnline}` : ""})
+                                  ({visit.amountCash > 0 ? `Cash: ₹${visit.amountCash}` : ""}
+                                  {visit.amountCash > 0 && visit.amountOnline > 0 ? ", " : ""}
+                                  {visit.amountOnline > 0
+                                    ? `Online: ₹${visit.amountOnline}${(visit as any).onlineBank ? ` • ${(visit as any).onlineBank}` : ""}${(visit as any).onlineUtr ? ` • UTR: ${(visit as any).onlineUtr}` : ""}`
+                                    : ""})
                                 </span>
                               )}
                             </span>
