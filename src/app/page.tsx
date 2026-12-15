@@ -43,7 +43,9 @@ interface RealBillRecord {
 export default function Home() {
   const [activeEntityTab, setActiveEntityTab] = useState<"ALL" | "MAXXI" | "KSV" | "KIYAVA">("ALL")
   const [reportType, setReportType] = useState<"SALE" | "PURCHASE" | "ALL">("SALE")
-  const [periodFilter, setPeriodFilter] = useState<"TODAY" | "YESTERDAY" | "THIS_MONTH" | "ALL_TIME">("TODAY")
+  const [periodFilter, setPeriodFilter] = useState<"TODAY" | "YESTERDAY" | "THIS_MONTH" | "ALL_TIME" | "CUSTOM">("TODAY")
+  const [customFromDate, setCustomFromDate] = useState<string>(() => new Date().toISOString().split("T")[0])
+  const [customToDate, setCustomToDate] = useState<string>(() => new Date().toISOString().split("T")[0])
   const [loading, setLoading] = useState(false)
   const [allRealRecords, setAllRealRecords] = useState<RealBillRecord[]>([])
 
@@ -572,9 +574,16 @@ export default function Home() {
       return typeFilteredRecords.filter(r => r.date === yesterdayStr)
     } else if (periodFilter === "THIS_MONTH") {
       return typeFilteredRecords.filter(r => r.date.startsWith(currentMonthStr))
+    } else if (periodFilter === "CUSTOM") {
+      return typeFilteredRecords.filter(r => {
+        if (!r.date) return false
+        if (customFromDate && r.date < customFromDate) return false
+        if (customToDate && r.date > customToDate) return false
+        return true
+      })
     }
     return typeFilteredRecords // ALL_TIME
-  }, [typeFilteredRecords, periodFilter, todayStr, yesterdayStr, currentMonthStr])
+  }, [typeFilteredRecords, periodFilter, todayStr, yesterdayStr, currentMonthStr, customFromDate, customToDate])
 
   const totalSalesCount = useMemo(() => allRealRecords.filter(r => r.type === "SALE").length, [allRealRecords])
   const totalPurchaseCount = useMemo(() => allRealRecords.filter(r => r.type === "PURCHASE").length, [allRealRecords])
@@ -626,8 +635,9 @@ export default function Home() {
         return
       }
 
+      const periodLabel = periodFilter === "CUSTOM" ? `${customFromDate || "start"} to ${customToDate || "end"}` : periodFilter.replace("_", " ")
       const confirmAll = window.confirm(
-        `No ${reportType === "ALL" ? "records" : reportType.toLowerCase() + "s"} recorded for ${entity} in ${periodFilter.replace("_", " ")}. Would you like to export all available real records (${allForEntity.length} bills) instead?`
+        `No ${reportType === "ALL" ? "records" : reportType.toLowerCase() + "s"} recorded for ${entity} in ${periodLabel}. Would you like to export all available real records (${allForEntity.length} bills) instead?`
       )
       if (!confirmAll) return
       targetBills = allForEntity
@@ -759,7 +769,8 @@ export default function Home() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
     link.href = url
-    link.download = `REAL-${reportType}-REPORT-${entity}-${periodFilter}-${todayStr}.csv`
+    const periodTag = periodFilter === "CUSTOM" ? `${customFromDate || "START"}-TO-${customToDate || "END"}` : `${periodFilter}-${todayStr}`
+    link.download = `REAL-${reportType}-REPORT-${entity}-${periodTag}.csv`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -883,6 +894,17 @@ export default function Home() {
             >
               All Time
             </button>
+            <button
+              type="button"
+              onClick={() => setPeriodFilter("CUSTOM")}
+              className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+                periodFilter === "CUSTOM"
+                  ? "bg-blue-600 text-white shadow-xs font-black"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Custom
+            </button>
           </div>
 
           {/* Refresh Button */}
@@ -905,6 +927,43 @@ export default function Home() {
             <Download className="w-3.5 h-3.5" />
             Download {activeEntityTab} Excel
           </button>
+
+          {/* Custom Date Range Picker (From -> To) */}
+          <div
+            className={`flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-2xl border text-xs transition-all ${
+              periodFilter === "CUSTOM"
+                ? "bg-blue-50/80 border-blue-300 shadow-xs"
+                : "bg-slate-50 border-slate-200/80"
+            }`}
+          >
+            <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+              Custom Date:
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase text-slate-400">From</span>
+              <input
+                type="date"
+                value={customFromDate}
+                onChange={(e) => {
+                  setCustomFromDate(e.target.value)
+                  setPeriodFilter("CUSTOM")
+                }}
+                className="px-2.5 py-1 bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs font-bold text-slate-800 outline-none cursor-pointer"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase text-slate-400">To</span>
+              <input
+                type="date"
+                value={customToDate}
+                onChange={(e) => {
+                  setCustomToDate(e.target.value)
+                  setPeriodFilter("CUSTOM")
+                }}
+                className="px-2.5 py-1 bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs font-bold text-slate-800 outline-none cursor-pointer"
+              />
+            </div>
+          </div>
         </div>
       </div>
 

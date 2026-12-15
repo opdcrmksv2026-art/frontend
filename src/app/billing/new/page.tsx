@@ -1915,82 +1915,82 @@ export default function CreateInvoicePage() {
                   </div>
 
                   {/* Online / Google Pay / UPI collection */}
-                  <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl space-y-3">
-                    {/* 1. Which Bank Received the Payment */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
-                          Which Bank Received Payment
-                        </label>
-                        {formData.onlineBank && (
-                          <span className="text-[10px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                            {formData.onlineBank}
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {["ICICI", "HDFC", "IDFC"].map((bank) => {
-                          const isSelected = formData.onlineBank === bank
-                          return (
-                            <button
-                              key={bank}
-                              type="button"
-                              onClick={() =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  onlineBank: isSelected ? "" : bank
-                                }))
-                              }
-                              className={`py-1.5 px-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
-                                isSelected
-                                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                                  : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"
-                              }`}
-                            >
-                              {bank}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Amount Input */}
-                    <div>
-                      <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                        <Smartphone className="w-4 h-4 text-indigo-600" /> Online / UPI / Card (₹)
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-3 text-slate-400 text-sm font-bold">₹</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={formData.amountOnline}
-                          onChange={(e) => handleNumericChange("amountOnline", e.target.value)}
-                          placeholder="0"
-                          className="w-full px-4 py-2.5 pl-7 bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none text-sm font-bold text-slate-700 text-right transition-all"
-                        />
-                      </div>
-                    </div>
-
-                    {/* 2. UTR / Transaction Reference Number */}
-                    <div>
-                      <label className="block text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                        UTR / Ref No. (RTGS / NEFT / UPI / IMPS)
-                      </label>
+                  <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl">
+                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-indigo-600" /> Online / UPI / Card (₹)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-3 text-slate-400 text-sm font-bold">₹</span>
                       <input
-                        type="text"
-                        value={formData.onlineUtr}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            onlineUtr: e.target.value.toUpperCase()
-                          }))
-                        }
-                        placeholder="UTR : Enter RTGS / NEFT / UPI / IMPS No."
-                        className="w-full px-3.5 py-2 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none text-xs font-mono font-bold text-slate-800 placeholder-slate-400 uppercase transition-all"
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={formData.amountOnline}
+                        onChange={(e) => handleNumericChange("amountOnline", e.target.value)}
+                        placeholder="0"
+                        className="w-full px-4 py-2.5 pl-7 bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none text-sm font-bold text-slate-700 text-right transition-all"
                       />
                     </div>
+                  </div>
+                </div>
+
+                {/* Online Bank & UTR Details Row (Clean 2-Column Layout) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Which Bank Received the Payment */}
+                  <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl">
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                        Bank Received Payment
+                      </label>
+                      {formData.onlineBank && (
+                        <span className="text-[10px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+                          {formData.onlineBank}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {["ICICI", "HDFC", "IDFC"].map((bank) => {
+                        const isSelected = formData.onlineBank === bank
+                        return (
+                          <button
+                            key={bank}
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                onlineBank: isSelected ? "" : bank
+                              }))
+                            }
+                            className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"
+                            }`}
+                          >
+                            {bank}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* UTR / Transaction Reference Number */}
+                  <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl">
+                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                      UTR / Ref No. (RTGS / NEFT / UPI / IMPS)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.onlineUtr}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          onlineUtr: e.target.value.toUpperCase()
+                        }))
+                      }
+                      placeholder="Enter UTR / RTGS / NEFT / UPI / IMPS No."
+                      className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none text-xs font-mono font-bold text-slate-800 placeholder-slate-400 uppercase transition-all"
+                    />
                   </div>
                 </div>
 
