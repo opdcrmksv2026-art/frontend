@@ -453,7 +453,13 @@ export default function MaxxiPharmaPage() {
         const cleanStr = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
         const targetClean = cleanStr(item.description);
 
-        const catalogItemIndex = updatedCatalog.findIndex(c => cleanStr(c.name) === targetClean);
+        const targetSecUpper = itemSec.trim().toUpperCase();
+        let catalogItemIndex = updatedCatalog.findIndex(
+          c => cleanStr(c.name) === targetClean && (c.opdSection || 'SOLAN OPD SALE').trim().toUpperCase() === targetSecUpper
+        );
+        if (catalogItemIndex === -1) {
+          catalogItemIndex = updatedCatalog.findIndex(c => cleanStr(c.name) === targetClean);
+        }
         if (catalogItemIndex !== -1) {
           const currentQty = Number(updatedCatalog[catalogItemIndex].quantity) || 0;
           const newQty = invoice.type === 'PURCHASE' ? currentQty + itemQty : Math.max(0, currentQty - itemQty);

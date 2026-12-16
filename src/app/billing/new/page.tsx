@@ -945,19 +945,40 @@ export default function CreateInvoicePage() {
         existingOffline.unshift(billData)
         localStorage.setItem("ksv_offline_bills", JSON.stringify(existingOffline))
 
-        // Also deduct inventory from Maxxi Pharma catalog
+        // Also deduct inventory from Maxxi Pharma catalog (localStorage + atomic MongoDB deduction)
         const maxxiCat = JSON.parse(localStorage.getItem("maxxi_app_catalog") || "[]")
         let updatedCatalog = [...maxxiCat]
+        const itemsToDeductBackend: { name: string; quantity: number; opdSection: string }[] = []
+
         treatments.forEach(t => {
           if (t.products) {
             t.products.forEach(p => {
-              const qtyToDeduct = parseFloat(p.quantity || "1");
+              const qtyToDeduct = parseFloat(p.quantity || "1") || 1;
+              const targetSec = (p.godownSection || t.section || formData.opdSection || 'SOLAN OPD SALE').trim().toUpperCase();
               const cleanStr = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
               const pClean = cleanStr(p.name);
-              const index = updatedCatalog.findIndex((c: any) => {
+
+              if (p.name && qtyToDeduct > 0) {
+                itemsToDeductBackend.push({
+                  name: p.name.trim(),
+                  quantity: qtyToDeduct,
+                  opdSection: targetSec
+                });
+              }
+
+              // Prefer exact name + opdSection match first, then fallback to name match
+              let index = updatedCatalog.findIndex((c: any) => {
                 const cClean = cleanStr(c.name);
-                return cClean === pClean || (cClean && pClean && (cClean.includes(pClean) || pClean.includes(cClean)));
+                const cSec = (c.opdSection || 'SOLAN OPD SALE').trim().toUpperCase();
+                return cClean === pClean && cSec === targetSec;
               });
+              if (index === -1) {
+                index = updatedCatalog.findIndex((c: any) => {
+                  const cClean = cleanStr(c.name);
+                  return cClean === pClean || (cClean && pClean && (cClean.includes(pClean) || pClean.includes(cClean)));
+                });
+              }
+
               if (index !== -1) {
                 const currentQty = Number(updatedCatalog[index].quantity) || 0;
                 const newQty = Math.max(0, currentQty - qtyToDeduct);
@@ -966,7 +987,7 @@ export default function CreateInvoicePage() {
                   quantity: newQty
                 }
 
-                // Persist updated deducted quantity to MongoDB backend for both Maxxi and KSV catalogs
+                // Persist updated deducted quantity to KSV catalog as well
                 const catalogPayload = {
                   name: updatedCatalog[index].name,
                   hsnCode: updatedCatalog[index].hsnCode,
@@ -977,13 +998,8 @@ export default function CreateInvoicePage() {
                   category: updatedCatalog[index].category || 'medicine',
                   quantity: newQty,
                   packing: updatedCatalog[index].packing,
-                  opdSection: p.godownSection || t.section || formData.opdSection || 'SOLAN OPD SALE'
+                  opdSection: targetSec
                 };
-                fetch(`${API_URL}/api/maxxi/catalog`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(catalogPayload)
-                }).catch(() => {});
                 fetch(`${API_URL}/api/ksv/catalog`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -993,6 +1009,15 @@ export default function CreateInvoicePage() {
             })
           }
         })
+
+        // Always deduct directly in MongoDB backend (works even if localStorage maxxi_app_catalog was empty)
+        if (itemsToDeductBackend.length > 0) {
+          fetch(`${API_URL}/api/maxxi/catalog/deduct`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: itemsToDeductBackend })
+          }).catch(() => {});
+        }
         localStorage.setItem("maxxi_app_catalog", JSON.stringify(updatedCatalog))
         try {
           const ksvCat = JSON.parse(localStorage.getItem("ksv_app_catalog") || "[]")

@@ -171,10 +171,30 @@ export default function MaxxiGodownTab({
     const result: CatalogItem[] = []
     const processedComposite = new Set<string>()
 
-    // 2. Add entries from Movement Logs & Invoices
-    logStockMap.forEach((data: any, compositeKey: string) => {
-      const [nameKey, secKey] = compositeKey.split(':::')
+    // 2. Prioritize live Catalog entries (which are updated directly on Purchase, Sale, OPD Billing, and Manual Dispatch)
+    for (const it of catalog) {
+      const nameKey = (it.name || '').trim().toLowerCase()
+      const secKey = (it.opdSection || 'SOLAN OPD SALE').trim().toUpperCase()
+      if (!nameKey) continue
+      const compositeKey = `${nameKey}:::${secKey}`
+      if (processedComposite.has(compositeKey)) continue
+
       processedComposite.add(compositeKey)
+      result.push({
+        ...it,
+        name: it.name.trim(),
+        quantity: Math.max(0, Number(it.quantity || 0)),
+        opdSection: secKey
+      })
+    }
+
+    // 3. Add any extra items from Movement Logs & Invoices that are not yet in Catalog
+    logStockMap.forEach((data: any, compositeKey: string) => {
+      const [nameKey, rawSecKey] = compositeKey.split(':::')
+      const secKey = (rawSecKey || 'SOLAN OPD SALE').trim().toUpperCase()
+      const normKey = `${nameKey}:::${secKey}`
+      if (processedComposite.has(normKey)) return
+      processedComposite.add(normKey)
 
       const master = catalog.find((c) => (c.name || '').trim().toLowerCase() === nameKey)
       result.push({
@@ -191,23 +211,6 @@ export default function MaxxiGodownTab({
         packing: master?.packing
       })
     })
-
-    // 3. Also include items from Catalog that have an explicit opdSection
-    for (const it of catalog) {
-      const nameKey = (it.name || '').trim().toLowerCase()
-      const secKey = it.opdSection
-      if (!nameKey || !secKey) continue
-      const compositeKey = `${nameKey}:::${secKey}`
-      if (processedComposite.has(compositeKey)) continue
-
-      processedComposite.add(compositeKey)
-      result.push({
-        ...it,
-        name: it.name.trim(),
-        quantity: Math.max(0, Number(it.quantity || 0)),
-        opdSection: secKey
-      })
-    }
 
     return result
   }, [catalog, movementLogs, invoices])
