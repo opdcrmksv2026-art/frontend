@@ -383,7 +383,7 @@ export default function CreateInvoicePage() {
       if (t.id === treatmentId) {
         const rawRate = product.defaultRate ?? product.rate ?? product.unitRate ?? product.sellingRate ?? product.price ?? 0
         const productRate = Number(rawRate) || 0
-        const defaultSec = product.opdSection || t.section || formData.opdSection || "SOLAN OPD SALE"
+        const defaultSec = t.section || formData.opdSection || product.opdSection || "SOLAN OPD SALE"
         const newProducts = [
           ...t.products,
           {
@@ -995,13 +995,19 @@ export default function CreateInvoicePage() {
           }
         })
 
-        // Always deduct directly in MongoDB backend (works even if localStorage maxxi_app_catalog was empty)
+        // Always deduct directly in MongoDB backend and await (with 3s timeout) so Maxxi Pharma sees updated stock immediately
         if (itemsToDeductBackend.length > 0) {
-          fetch(`${API_URL}/api/maxxi/catalog/deduct`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: itemsToDeductBackend })
-          }).catch(() => {});
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3000);
+            await fetch(`${API_URL}/api/maxxi/catalog/deduct`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ items: itemsToDeductBackend }),
+              signal: ctrl.signal
+            });
+            clearTimeout(timer);
+          } catch (_) {}
         }
         localStorage.setItem("maxxi_app_catalog", JSON.stringify(updatedCatalog))
         try {
