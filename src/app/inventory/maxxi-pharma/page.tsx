@@ -218,19 +218,19 @@ export default function MaxxiPharmaPage() {
           })
 
           groupByName.forEach((logs, nameKey) => {
-            if (logs.length > 1) {
-              const base = parsedCatalog.find(c => (c.name || '').trim().toLowerCase() === nameKey)
-              if (base) {
-                parsedCatalog = parsedCatalog.filter(c => (c.name || '').trim().toLowerCase() !== nameKey)
-                logs.forEach((l, i) => {
-                  parsedCatalog.push({
-                    ...base,
-                    id: `${base.id}_${l.section || i}`,
-                    opdSection: l.section || 'SOLAN OPD SALE',
-                    quantity: Number(l.quantity) || 0
-                  })
+            const existingRowsForName = parsedCatalog.filter(c => (c.name || '').trim().toLowerCase() === nameKey)
+            // Only auto-split if catalog still has a single unsplit row (never overwrite live deducted quantities!)
+            if (logs.length > 1 && existingRowsForName.length === 1) {
+              const base = existingRowsForName[0]
+              parsedCatalog = parsedCatalog.filter(c => (c.name || '').trim().toLowerCase() !== nameKey)
+              logs.forEach((l, i) => {
+                parsedCatalog.push({
+                  ...base,
+                  id: `${base.id}_${l.section || i}`,
+                  opdSection: l.section || 'SOLAN OPD SALE',
+                  quantity: Number(l.quantity) || 0
                 })
-              }
+              })
             }
           })
         }
@@ -320,7 +320,8 @@ export default function MaxxiPharmaPage() {
                       defaultTaxRate: Number(it.defaultTaxRate) || 0,
                       description: it.description || '',
                       category: it.category || 'medicine',
-                      quantity: Number(it.quantity) || 0
+                      quantity: Number(it.quantity) || 0,
+                      opdSection: it.opdSection || 'SOLAN OPD SALE'
                     })
                   }).catch(() => {})
                 })

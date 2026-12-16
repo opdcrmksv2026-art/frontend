@@ -502,16 +502,24 @@ export default function CreateInvoicePage() {
     }))
   }
 
-  // Real-time stock calculation per medicine per Godown Section in billing
+  // Real-time stock calculation per medicine per Godown Section in billing (synced with Maxxi Catalog & Godown Tab)
   const getSectionStock = (itemName?: string, section?: string): number => {
     if (!itemName || !itemName.trim()) return 0
     const cleanStr = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim()
     const targetClean = cleanStr(itemName)
     const targetSec = (section || formData.opdSection || 'SOLAN OPD SALE').trim().toUpperCase()
 
+    // 1. Primary source of truth: Live Maxxi Catalog (updated on Purchase, Sale, OPD Billing & Dispatch)
+    const matched = catalog.find(
+      (c: any) => cleanStr(c.name) === targetClean && (c.opdSection || 'SOLAN OPD SALE').trim().toUpperCase() === targetSec
+    )
+    if (matched && matched.quantity !== undefined) {
+      return Math.max(0, Number(matched.quantity) || 0)
+    }
+
     let stock = 0
 
-    // 1. Calculate from local invoices (Purchases & Sales)
+    // 2. Fallback to local invoices if item has no section entry in catalog yet
     try {
       const storedInvoices = JSON.parse(localStorage.getItem('maxxi_app_invoices') || '[]')
       if (Array.isArray(storedInvoices)) {
@@ -531,29 +539,6 @@ export default function CreateInvoicePage() {
         })
       }
     } catch (_) {}
-
-    // 2. Calculate from Godown Movement Logs (localStorage)
-    try {
-      const storedLogs = JSON.parse(localStorage.getItem('maxxi_godown_movement_logs') || '[]')
-      if (Array.isArray(storedLogs)) {
-        storedLogs.forEach((log: any) => {
-          const lClean = cleanStr(log.itemName)
-          const lSec = (log.section || 'SOLAN OPD SALE').trim().toUpperCase()
-          if (lClean === targetClean && lSec === targetSec) {
-            const q = Number(log.quantity) || 0
-            stock += log.type === 'INWARD' ? q : -q
-          }
-        })
-      }
-    } catch (_) {}
-
-    // 3. Fallback to catalog if item has explicit opdSection
-    if (stock === 0) {
-      const matched = catalog.find((c: any) => cleanStr(c.name) === targetClean && (c.opdSection || 'SOLAN OPD SALE').trim().toUpperCase() === targetSec)
-      if (matched && matched.quantity !== undefined) {
-        stock = Number(matched.quantity) || 0
-      }
-    }
 
     return Math.max(0, stock)
   }
