@@ -138,6 +138,7 @@ export default function CreateInvoicePage() {
 
   // Catalog for autocomplete (preloaded with 166 full medicines)
   const [catalog, setCatalog] = useState<any[]>(ALL_DEFAULT_MEDICINES)
+  const [sectionStockMap, setSectionStockMap] = useState<Record<string, number>>({})
   const [activeTreatmentId, setActiveTreatmentId] = useState<string | null>(null)
 
   // Manual / Custom Invoice Number state
@@ -253,6 +254,16 @@ export default function CreateInvoicePage() {
 
     const loadCatalogs = async () => {
       const mergedMap = new Map<string, any>()
+      const stockMap: Record<string, number> = {}
+      const cleanStockKey = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim()
+      const recordSectionStock = (item: any) => {
+        const n = cleanStockKey(item?.name || item?.description || item?.itemName)
+        if (!n) return
+        const sec = (item?.opdSection || 'SOLAN OPD SALE').trim().toUpperCase()
+        if (item?.quantity !== undefined && item?.quantity !== null) {
+          stockMap[`${n}:::${sec}`] = Math.max(0, Number(item.quantity) || 0)
+        }
+      }
 
       const mergeItem = (item: any) => {
         const k = (item.name || item.description || item.itemName || "").toLowerCase().trim()
@@ -305,7 +316,12 @@ export default function CreateInvoicePage() {
         const maxxiLocal = localStorage.getItem("maxxi_app_catalog")
         if (maxxiLocal) {
           const parsed = JSON.parse(maxxiLocal)
-          if (Array.isArray(parsed)) parsed.forEach(mergeItem)
+          if (Array.isArray(parsed)) {
+            parsed.forEach((it: any) => {
+              mergeItem(it)
+              recordSectionStock(it)
+            })
+          }
         }
 
         // Also check if rates were recorded in local invoices or purchase entries
@@ -362,7 +378,12 @@ export default function CreateInvoicePage() {
         }
         if (maxxiRes && maxxiRes.ok) {
           const maxxiData = await maxxiRes.json()
-          if (Array.isArray(maxxiData)) maxxiData.forEach(mergeItem)
+          if (Array.isArray(maxxiData)) {
+            maxxiData.forEach((it: any) => {
+              mergeItem(it)
+              recordSectionStock(it)
+            })
+          }
         }
       } catch (err) {
         console.warn("Live catalog fetch warning:", err)
@@ -370,6 +391,7 @@ export default function CreateInvoicePage() {
 
       if (isMounted) {
         setCatalog(Array.from(mergedMap.values()))
+        setSectionStockMap(stockMap)
       }
     }
 
@@ -509,7 +531,13 @@ export default function CreateInvoicePage() {
     const targetClean = cleanStr(itemName)
     const targetSec = (section || formData.opdSection || 'SOLAN OPD SALE').trim().toUpperCase()
 
-    // 1. Primary source of truth: Live Maxxi Catalog (updated on Purchase, Sale, OPD Billing & Dispatch)
+    // 1. Primary source of truth: Per-section Maxxi stock map (live from MongoDB + localStorage)
+    const mapKey = `${targetClean}:::${targetSec}`
+    if (sectionStockMap[mapKey] !== undefined) {
+      return Math.max(0, sectionStockMap[mapKey])
+    }
+
+    // 2. Fallback to catalog if item has matching opdSection
     const matched = catalog.find(
       (c: any) => cleanStr(c.name) === targetClean && (c.opdSection || 'SOLAN OPD SALE').trim().toUpperCase() === targetSec
     )
@@ -994,6 +1022,21 @@ export default function CreateInvoicePage() {
             })
           }
         })
+
+        // Also update in-memory sectionStockMap immediately
+        if (itemsToDeductBackend.length > 0) {
+          setSectionStockMap((prev) => {
+            const next = { ...prev }
+            const cleanK = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim()
+            itemsToDeductBackend.forEach((it) => {
+              const k = `${cleanK(it.name)}:::${it.opdSection.toUpperCase()}`
+              if (next[k] !== undefined) {
+                next[k] = Math.max(0, next[k] - it.quantity)
+              }
+            })
+            return next
+          })
+        }
 
         // Always deduct directly in MongoDB backend and await (with 3s timeout) so Maxxi Pharma sees updated stock immediately
         if (itemsToDeductBackend.length > 0) {
