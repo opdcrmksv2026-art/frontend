@@ -90,6 +90,12 @@ export default function KiyavaInvoiceForm({
   )
   const [partySearchQuery, setPartySearchQuery] = useState('')
   const [isPartySearchOpen, setIsPartySearchOpen] = useState(false)
+  const [activeAutocomplete, setActiveAutocomplete] = useState<{
+    rowId: string
+    top: number
+    left: number
+    width: number
+  } | null>(null)
   const [patientResults, setPatientResults] = useState<any[]>([])
   const partySearchRef = useRef<HTMLDivElement>(null)
 
@@ -891,8 +897,29 @@ export default function KiyavaInvoiceForm({
                           required
                           autoComplete="off"
                           value={item.description}
+                          onFocus={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            setActiveAutocomplete({
+                              rowId: item.id,
+                              top: rect.bottom + 4,
+                              left: rect.left,
+                              width: Math.max(288, rect.width)
+                            })
+                          }}
+                          onBlur={() => {
+                            setTimeout(() => {
+                              setActiveAutocomplete((prev) => (prev?.rowId === item.id ? null : prev))
+                            }, 150)
+                          }}
                           onChange={(e) => {
                             const val = e.target.value
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            setActiveAutocomplete({
+                              rowId: item.id,
+                              top: rect.bottom + 4,
+                              left: rect.left,
+                              width: Math.max(288, rect.width)
+                            })
                             handleItemChange(item.id, 'description', val)
                             const matched = catalog.find(c => c.name.toLowerCase() === val.toLowerCase())
                             if (matched) {
@@ -902,14 +929,25 @@ export default function KiyavaInvoiceForm({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault()
+                              setActiveAutocomplete(null)
                               handleAddItem()
                             }
                           }}
                           placeholder="Item / Raw Material / Herb Name"
                           className="w-full px-2.5 py-1.5 bg-white border border-slate-300 focus:border-blue-600 rounded-lg text-xs font-bold text-slate-900 outline-none relative z-10"
                         />
-                        {item.description.length > 0 && !catalog.some(c => c.name.toLowerCase() === item.description.toLowerCase()) && catalog.filter(c => c.name.toLowerCase().includes(item.description.toLowerCase())).length > 0 && (
-                          <div className="absolute z-50 left-0 top-full mt-1 w-72 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden max-h-48 overflow-y-auto custom-scrollbar">
+                        {activeAutocomplete?.rowId === item.id &&
+                          item.description.length > 0 &&
+                          !catalog.some(c => c.name.toLowerCase() === item.description.toLowerCase()) &&
+                          catalog.filter(c => c.name.toLowerCase().includes(item.description.toLowerCase())).length > 0 && (
+                          <div
+                            style={{
+                              top: activeAutocomplete.top,
+                              left: activeAutocomplete.left,
+                              width: activeAutocomplete.width
+                            }}
+                            className="fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden max-h-56 overflow-y-auto custom-scrollbar"
+                          >
                             {catalog.filter(c => c.name.toLowerCase().includes(item.description.toLowerCase())).map(c => (
                               <div
                                 key={c.id}
@@ -917,6 +955,7 @@ export default function KiyavaInvoiceForm({
                                   e.preventDefault()
                                   handleItemChange(item.id, 'description', c.name)
                                   handleSelectCatalogItem(item.id, c.id)
+                                  setActiveAutocomplete(null)
                                 }}
                                 className="px-3 py-2 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer border-b border-slate-100 last:border-0 transition-colors"
                               >
