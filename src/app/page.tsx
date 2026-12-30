@@ -17,6 +17,7 @@ import { API_URL } from "@/lib/apiConfig"
 interface RealBillRecord {
   date: string
   invoiceNo: string
+  tokenNo?: string
   type: "SALE" | "PURCHASE"
   entity: "MAXXI" | "KSV" | "KIYAVA"
   opdSection: string
@@ -133,6 +134,7 @@ export default function Home() {
             recordsMap.set(`MAXXI_SALE_${invNo}`, {
               date: bDate,
               invoiceNo: invNo,
+              tokenNo: b.tokenNo || b.agentToken || "-",
               type: "SALE",
               entity: "MAXXI",
               opdSection: b.opdSection || "SOLAN OPD SALE",
@@ -189,6 +191,7 @@ export default function Home() {
             recordsMap.set(recKey, {
               date: invDate,
               invoiceNo: invNo,
+              tokenNo: inv.tokenNo || inv.agentToken || "-",
               type: invType,
               entity: "KSV",
               opdSection: isPurchase ? "KSV PURCHASE" : "KSV PHARMACY",
@@ -245,6 +248,7 @@ export default function Home() {
             recordsMap.set(recKey, {
               date: invDate,
               invoiceNo: invNo,
+              tokenNo: inv.tokenNo || inv.agentToken || "-",
               type: invType,
               entity: "KIYAVA",
               opdSection: isPurchase ? "KIYAVA PURCHASE" : "KIYAVA SUBATHU",
@@ -301,6 +305,7 @@ export default function Home() {
             recordsMap.set(recKey, {
               date: invDate,
               invoiceNo: invNo,
+              tokenNo: inv.tokenNo || inv.agentToken || "-",
               type: invType,
               entity: "MAXXI",
               opdSection: isPurchase ? "MAXXI PURCHASE" : "MAXXI B2B SALE",
@@ -371,6 +376,7 @@ export default function Home() {
                   recordsMap.set(recKey, {
                     date: getCleanDateStr(h.date || p.createdAt) || todayStr,
                     invoiceNo: invNo,
+                    tokenNo: h.tokenNo || p.agentToken || p.tokenNo || "-",
                     type: "SALE",
                     entity: "MAXXI",
                     opdSection: h.opdSection || "SOLAN OPD SALE",
@@ -653,6 +659,7 @@ export default function Home() {
       "Sr No",
       "Invoice Date",
       "Invoice No",
+      "Token No",
       "Entity",
       "OPD Section / Sale Type",
       "Customer / Patient Name",
@@ -711,6 +718,7 @@ export default function Home() {
         idx + 1,
         escStr(r.date),
         escStr(r.invoiceNo),
+        escStr(r.tokenNo || "-"),
         escStr(r.entity === "KSV" ? "KSV Pharmacy" : r.entity === "KIYAVA" ? "Kiyava Subathu" : "Maxxi Pharma"),
         escStr(r.opdSection),
         escStr(r.customerName),
@@ -734,12 +742,13 @@ export default function Home() {
       ].join(","))
     })
 
-    // Blank line (exactly 23 empty columns)
-    rows.push(Array(23).fill("").join(","))
+    // Blank line (exactly 24 empty columns)
+    rows.push(Array(24).fill("").join(","))
 
-    // Clean, Column-Aligned TOTAL Row (exactly 23 columns)
+    // Clean, Column-Aligned TOTAL Row (exactly 24 columns)
     rows.push([
       `"TOTAL (${targetBills.length} Invoices)"`,
+      '""',
       '""',
       '""',
       '""',

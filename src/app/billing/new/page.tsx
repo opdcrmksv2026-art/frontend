@@ -921,6 +921,7 @@ export default function CreateInvoicePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           invoiceNo,
+          tokenNo: effectiveTokenNo,
           kitName: combinedKitName,
           treatments: treatments,
           totalAmount: totalDueVal,

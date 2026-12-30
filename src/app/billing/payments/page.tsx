@@ -194,6 +194,7 @@ export default function PaymentsPage() {
                 apiBills.push({
                   id: o.id || `ord_${p.uniqueId}_${idx}`,
                   invoiceNo: invoiceNumber,
+                  tokenNo: o.tokenNo || p.agentToken || p.tokenNo || "-",
                   date: o.createdAt ? new Date(o.createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
                   patientName: p.name || "Patient",
                   patientId: p.uniqueId || "N/A",
@@ -541,6 +542,7 @@ export default function PaymentsPage() {
       "Sr No",
       "Invoice Date",
       "Invoice No",
+      "Token No",
       "Entity",
       "OPD Section / Bill Source",
       "Patient / Buyer Name",
@@ -625,6 +627,7 @@ export default function PaymentsPage() {
         idx + 1,
         escStr(r.date),
         escStr(r.invoiceNo),
+        escStr(r.tokenNo || (r as any).agentToken || "-"),
         escStr(r.entity === "KSV" ? "KSV Pharmacy" : r.entity === "KIYAVA" ? "Kiyava Subathu" : "Maxxi Pharma"),
         escStr(r.opdSection || "SOLAN OPD SALE"),
         escStr(r.patientName),
@@ -649,12 +652,13 @@ export default function PaymentsPage() {
       ].join(","))
     })
 
-    // Blank separator line (exactly 24 columns)
-    rows.push(Array(24).fill("").join(","))
+    // Blank separator line (exactly 25 columns)
+    rows.push(Array(25).fill("").join(","))
 
-    // Clean, Column-Aligned TOTAL Row (exactly 24 columns)
+    // Clean, Column-Aligned TOTAL Row (exactly 25 columns)
     rows.push([
       `"TOTAL (${targetRecords.length} Bills)"`,
+      '""',
       '""',
       '""',
       '""',

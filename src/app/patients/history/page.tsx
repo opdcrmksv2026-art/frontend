@@ -109,7 +109,7 @@ export default function PatientHistoryPage() {
     // 2. Background revalidation
     const loadPatients = async () => {
       const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 1500)
+      const timer = setTimeout(() => controller.abort(), 15000)
       try {
         let list: Patient[] = []
         try {
@@ -163,7 +163,7 @@ export default function PatientHistoryPage() {
   const loadPatientHistory = async (uniqueId: string) => {
     setLoading(true)
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 1500)
+    const timer = setTimeout(() => controller.abort(), 15000)
     try {
       let foundPatient: any = null
       let ordersList: any[] = []

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { API_URL } from '@/lib/apiConfig'
 import {
   Search, Menu, X, LayoutDashboard, Users, FileText,
   Package, ChevronDown, Hexagon, ExternalLink,
@@ -72,6 +73,16 @@ export default function Navigation() {
   })
   const pathname = usePathname()
   const router = useRouter()
+
+  // Keep live backend warm while any CRM tab is open to prevent Render sleep cold-start delays
+  useEffect(() => {
+    const pingHealth = () => {
+      fetch(`${API_URL}/api/health`, { cache: 'no-store' }).catch(() => {})
+    }
+    pingHealth()
+    const interval = setInterval(pingHealth, 8 * 60 * 1000)
+    return () => clearInterval(interval)
+  }, [])
 
   // Pre-load all routes in browser cache and warm up dev compiler for instantaneous 0ms tab switching
   useEffect(() => {
